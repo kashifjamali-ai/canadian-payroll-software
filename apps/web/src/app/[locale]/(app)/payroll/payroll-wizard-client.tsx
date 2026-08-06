@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Link, useRouter } from "@/i18n/navigation";
 import { PageHeader } from "@/components/shell/page-header";
@@ -9,6 +9,7 @@ import { apiFetch } from "@/lib/auth/fetch";
 import { mockGrossPreview, mockStatutoryPreview } from "@/lib/payroll/mock-calc";
 import { PAYROLL_FREQUENCIES } from "@/lib/payroll-options";
 import { PAYROLL_WIZARD_STEPS } from "@/lib/payroll/wizard-state";
+import type { PayLineItem } from "@/lib/payroll/pay-codes";
 
 type EmployeeRow = {
   id: string;
@@ -39,6 +40,7 @@ type PayItem = {
   deductionAmount: number;
   benefitAmount: number;
   salaryPeriodAmount: number | null;
+  lineItems: PayLineItem[];
   grossPreview: number | null;
 };
 
@@ -91,25 +93,54 @@ type WizardPayload = {
   finished?: boolean;
 };
 
-type ExtraKind =
-  | "overtimeHours"
-  | "vacationHours"
-  | "statHolidayHours"
-  | "bonusAmount"
-  | "commissionAmount"
-  | "otherIncome"
-  | "benefitAmount"
-  | "deductionAmount";
+type ColumnDef = {
+  id: string;
+  group: "income" | "deduction";
+  labelKey: string;
+  /** Scalar field on PayItem, if any */
+  field?: keyof PayItem;
+  /** Deduction / extra income stored as a line item */
+  lineCode?: string;
+  lineKind?: "INCOME" | "DEDUCTION" | "BENEFIT";
+  isHours?: boolean;
+};
 
-const EXTRA_OPTIONS: { kind: ExtraKind; labelKey: string; isHours?: boolean }[] = [
-  { kind: "overtimeHours", labelKey: "extraOvertime", isHours: true },
-  { kind: "vacationHours", labelKey: "extraVacation", isHours: true },
-  { kind: "statHolidayHours", labelKey: "extraStatHoliday", isHours: true },
-  { kind: "bonusAmount", labelKey: "extraBonus" },
-  { kind: "commissionAmount", labelKey: "extraCommission" },
-  { kind: "otherIncome", labelKey: "extraAllowance" },
-  { kind: "benefitAmount", labelKey: "extraBenefit" },
-  { kind: "deductionAmount", labelKey: "extraDeduction" },
+const ADDABLE_COLUMNS: ColumnDef[] = [
+  { id: "overtimeHours", group: "income", labelKey: "extraOvertime", field: "overtimeHours", isHours: true },
+  { id: "vacationHours", group: "income", labelKey: "extraVacation", field: "vacationHours", isHours: true },
+  { id: "statHolidayHours", group: "income", labelKey: "extraStatHoliday", field: "statHolidayHours", isHours: true },
+  { id: "bonusAmount", group: "income", labelKey: "extraBonus", field: "bonusAmount" },
+  { id: "commissionAmount", group: "income", labelKey: "extraCommission", field: "commissionAmount" },
+  { id: "otherIncome", group: "income", labelKey: "extraAllowance", field: "otherIncome" },
+  { id: "benefitAmount", group: "income", labelKey: "extraBenefit", field: "benefitAmount" },
+  {
+    id: "ded_RRSP",
+    group: "deduction",
+    labelKey: "dedRrsp",
+    lineCode: "RRSP",
+    lineKind: "DEDUCTION",
+  },
+  {
+    id: "ded_UNION",
+    group: "deduction",
+    labelKey: "dedUnion",
+    lineCode: "UNION",
+    lineKind: "DEDUCTION",
+  },
+  {
+    id: "ded_ADVANCE",
+    group: "deduction",
+    labelKey: "dedAdvance",
+    lineCode: "ADVANCE",
+    lineKind: "DEDUCTION",
+  },
+  {
+    id: "ded_OTHER",
+    group: "deduction",
+    labelKey: "dedOther",
+    lineCode: "OTHER_DED",
+    lineKind: "DEDUCTION",
+  },
 ];
 
 function money(n: number, locale: string) {
@@ -124,7 +155,20 @@ function formatDate(iso: string, locale: string) {
   });
 }
 
+function newLineId() {
+  if (typeof crypto !== "undefined" && "randomUUID" in crypto) return crypto.randomUUID();
+  return `line-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function deductionTotal(row: PayItem) {
+  const fromLines = (row.lineItems || [])
+    .filter((l) => l.kind === "DEDUCTION")
+    .reduce((s, l) => s + Number(l.amount || 0), 0);
+  return fromLines > 0 ? fromLines : Number(row.deductionAmount || 0);
+}
+
 function recomputeGross(row: PayItem) {
+  // Gross is earnings before voluntary deductions (RRSP, etc.).
   return mockGrossPreview({
     payType: row.payType,
     hourlyRate: row.hourlyRate,
@@ -137,10 +181,63 @@ function recomputeGross(row: PayItem) {
     bonusAmount: row.bonusAmount,
     commissionAmount: row.commissionAmount,
     otherIncome: row.otherIncome,
-    deductionAmount: row.deductionAmount,
+    deductionAmount: 0,
     benefitAmount: row.benefitAmount,
     overtimeMultiplier: row.overtimeMultiplier ?? 1.5,
   });
+}
+
+function employeeNet(row: PayItem) {
+  const gross = row.grossPreview ?? recomputeGross(row);
+  const statutory = mockStatutoryPreview(gross);
+  return Math.max(0, Math.round((statutory.netPay - deductionTotal(row) + Number.EPSILON) * 100) / 100);
+}
+
+function getColumnValue(row: PayItem, col: ColumnDef) {
+  if (col.field) return Number(row[col.field] || 0);
+  if (col.lineCode) {
+    const line = (row.lineItems || []).find((l) => l.code === col.lineCode);
+    return Number(line?.amount || 0);
+  }
+  return 0;
+}
+
+function setColumnValue(row: PayItem, col: ColumnDef, value: number): PayItem {
+  if (col.field) {
+    return { ...row, [col.field]: value } as PayItem;
+  }
+  if (col.lineCode && col.lineKind) {
+    const lines = [...(row.lineItems || [])];
+    const idx = lines.findIndex((l) => l.code === col.lineCode);
+    if (value <= 0) {
+      if (idx >= 0) lines.splice(idx, 1);
+    } else if (idx >= 0) {
+      lines[idx] = { ...lines[idx]!, amount: value };
+    } else {
+      lines.push({
+        id: newLineId(),
+        kind: col.lineKind,
+        code: col.lineCode,
+        label: col.lineCode,
+        amount: value,
+      });
+    }
+    const deductionAmount = lines
+      .filter((l) => l.kind === "DEDUCTION")
+      .reduce((s, l) => s + Number(l.amount || 0), 0);
+    return { ...row, lineItems: lines, deductionAmount };
+  }
+  return row;
+}
+
+function columnsNeededFromItems(rows: PayItem[]) {
+  const needed = new Set<string>();
+  for (const row of rows) {
+    for (const col of ADDABLE_COLUMNS) {
+      if (getColumnValue(row, col) > 0) needed.add(col.id);
+    }
+  }
+  return needed;
 }
 
 export function PayrollWizardClient({ locale }: { locale: string }) {
@@ -150,32 +247,44 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const stepParam = Number(searchParams.get("step") || 0);
+  const menuRef = useRef<HTMLDivElement | null>(null);
 
   const [payload, setPayload] = useState<WizardPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [savedAt, setSavedAt] = useState<string | null>(null);
+  const [previewReady, setPreviewReady] = useState(false);
 
   const [frequency, setFrequency] = useState("BIWEEKLY");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [items, setItems] = useState<PayItem[]>([]);
-  const [extrasOpen, setExtrasOpen] = useState<Record<string, boolean>>({});
-  const [addMenu, setAddMenu] = useState<Record<string, ExtraKind | "">>({});
+  const [visibleColumns, setVisibleColumns] = useState<Set<string>>(new Set());
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [detailsId, setDetailsId] = useState<string | null>(null);
   const [finished, setFinished] = useState(false);
 
   const applyPayload = useCallback((data: WizardPayload) => {
     setPayload(data);
     setFrequency(data.wizard.payFrequency || "BIWEEKLY");
     setSelected(new Set(data.wizard.selectedEmployeeIds || []));
-    setItems(
-      (data.items || []).map((row) => ({
+    const rows = (data.items || []).map((row) => {
+      const normalized: PayItem = {
         ...row,
-        grossPreview: row.grossPreview ?? recomputeGross(row),
-      })),
-    );
-    if (data.finished || data.payRun?.status === "COMPLETED" || data.wizard?.locked) {
-      setFinished(Boolean(data.finished || data.payRun?.status === "COMPLETED"));
+        lineItems: Array.isArray(row.lineItems) ? row.lineItems : [],
+        grossPreview: 0,
+      };
+      normalized.grossPreview = recomputeGross(normalized);
+      return normalized;
+    });
+    setItems(rows);
+    setVisibleColumns((prev) => {
+      const next = new Set(prev);
+      for (const id of columnsNeededFromItems(rows)) next.add(id);
+      return next;
+    });
+    if (data.finished || data.payRun?.status === "COMPLETED") {
+      setFinished(true);
     }
   }, []);
 
@@ -197,6 +306,15 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
     load();
   }, [load]);
 
+  useEffect(() => {
+    if (!menuOpen) return;
+    function onDoc(e: MouseEvent) {
+      if (!menuRef.current?.contains(e.target as Node)) setMenuOpen(false);
+    }
+    document.addEventListener("mousedown", onDoc);
+    return () => document.removeEventListener("mousedown", onDoc);
+  }, [menuOpen]);
+
   const step = payload?.wizard.step ?? 1;
   const locked = Boolean(payload?.wizard.locked || finished);
 
@@ -204,33 +322,36 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
     if (!payload || !stepParam || stepParam < 1 || stepParam > 5) return;
     if (stepParam === step) return;
     if (stepParam > payload.wizard.maxReachedStep && !locked) return;
-    // Soft navigate within already-reached steps without server round-trip spam
     setPayload((prev) =>
       prev ? { ...prev, wizard: { ...prev.wizard, step: stepParam } } : prev,
     );
   }, [stepParam, payload, step, locked]);
 
-  const selectedEmployees = useMemo(
-    () => (payload?.employees || []).filter((e) => selected.has(e.id)),
-    [payload?.employees, selected],
+  const activeColumns = useMemo(
+    () => ADDABLE_COLUMNS.filter((c) => visibleColumns.has(c.id)),
+    [visibleColumns],
   );
 
   const liveTotals = useMemo(() => {
     const base = items.reduce(
       (acc, row) => {
-        const statutory = mockStatutoryPreview(row.grossPreview ?? recomputeGross(row));
+        const gross = row.grossPreview ?? recomputeGross(row);
+        const statutory = mockStatutoryPreview(gross);
         acc.gross += statutory.grossPay;
         acc.cpp += statutory.cpp;
         acc.ei += statutory.ei;
         acc.tax += statutory.tax;
-        acc.net += statutory.netPay;
+        acc.net += employeeNet(row);
         acc.employerCost += statutory.employerCost;
+        acc.deductions += deductionTotal(row);
         return acc;
       },
-      { gross: 0, cpp: 0, ei: 0, tax: 0, net: 0, employerCost: 0 },
+      { gross: 0, cpp: 0, ei: 0, tax: 0, net: 0, employerCost: 0, deductions: 0 },
     );
     return { ...base, employeeCount: items.length, estimateOnly: true };
   }, [items]);
+
+  const detailsRow = detailsId ? items.find((r) => r.employeeId === detailsId) : null;
 
   function freqLabel(value: string) {
     const found = PAYROLL_FREQUENCIES.find((f) => f.value === value);
@@ -260,6 +381,50 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
       }
     }
     return w.message || w.code;
+  }
+
+  function toggleColumn(id: string, on: boolean) {
+    setVisibleColumns((prev) => {
+      const next = new Set(prev);
+      if (on) next.add(id);
+      else {
+        next.delete(id);
+        const col = ADDABLE_COLUMNS.find((c) => c.id === id);
+        if (col) {
+          setItems((rows) =>
+            rows.map((row) => {
+              const cleared = setColumnValue(row, col, 0);
+              return { ...cleared, grossPreview: recomputeGross(cleared) };
+            }),
+          );
+        }
+      }
+      return next;
+    });
+  }
+
+  function patchItem(employeeId: string, patch: Partial<PayItem>) {
+    setItems((prev) =>
+      prev.map((row) => {
+        if (row.employeeId !== employeeId) return row;
+        const next = { ...row, ...patch };
+        next.grossPreview = recomputeGross(next);
+        return next;
+      }),
+    );
+    setPreviewReady(false);
+  }
+
+  function patchColumn(employeeId: string, col: ColumnDef, value: number) {
+    setItems((prev) =>
+      prev.map((row) => {
+        if (row.employeeId !== employeeId) return row;
+        const next = setColumnValue(row, col, value);
+        next.grossPreview = recomputeGross(next);
+        return next;
+      }),
+    );
+    setPreviewReady(false);
   }
 
   async function onFrequencyChange(value: string) {
@@ -292,24 +457,27 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
   }) {
     setBusy(true);
     setMessage(null);
-    const res = await apiFetch("/api/payroll/wizard", {
-      method: "PATCH",
-      body: JSON.stringify({
-        saveOnly: true,
-        step: next?.step ?? step,
-        payFrequency: next?.payFrequency ?? frequency,
-        selectedEmployeeIds: next?.selectedEmployeeIds ?? Array.from(selected),
-      }),
-    });
-    const data = await res.json();
-    setBusy(false);
-    if (!res.ok) {
-      setMessage(data.error || t("saveFailed"));
-      return false;
+    try {
+      const res = await apiFetch("/api/payroll/wizard", {
+        method: "PATCH",
+        body: JSON.stringify({
+          saveOnly: true,
+          step: next?.step ?? step,
+          payFrequency: next?.payFrequency ?? frequency,
+          selectedEmployeeIds: next?.selectedEmployeeIds ?? Array.from(selected),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setMessage(data.error || t("saveFailed"));
+        return false;
+      }
+      applyPayload(data);
+      setSavedAt(new Date().toISOString());
+      return true;
+    } finally {
+      setBusy(false);
     }
-    applyPayload(data);
-    setSavedAt(new Date().toISOString());
-    return true;
   }
 
   async function saveEntries() {
@@ -329,14 +497,15 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
           vacationPayout: row.vacationPayout,
           expenseReimbursement: 0,
           otherIncome: row.otherIncome,
-          deductionAmount: row.deductionAmount,
+          deductionAmount: deductionTotal(row),
           benefitAmount: row.benefitAmount,
           salaryPeriodAmount: row.salaryPeriodAmount,
           hourlyRate: row.hourlyRate,
+          lineItems: row.lineItems || [],
         })),
       }),
     });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       setMessage(data.error || t("saveFailed"));
       return false;
@@ -344,29 +513,53 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
     return true;
   }
 
+  async function savePreview() {
+    setBusy(true);
+    setMessage(null);
+    try {
+      if (step === 3 || step === 4) {
+        const ok = await saveEntries();
+        if (!ok) return;
+      }
+      await saveProgress({ step: Math.max(step, 4) });
+      setPreviewReady(true);
+      setMessage(null);
+      setSavedAt(new Date().toISOString());
+      if (step < 4) {
+        router.replace("/payroll?step=4");
+        setPayload((prev) =>
+          prev ? { ...prev, wizard: { ...prev.wizard, step: 4, maxReachedStep: Math.max(prev.wizard.maxReachedStep, 4) } } : prev,
+        );
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function goBack() {
     setBusy(true);
     setMessage(null);
-    if (step === 3) {
-      await saveEntries();
+    try {
+      if (step === 3) await saveEntries();
+      const res = await apiFetch("/api/payroll/wizard", {
+        method: "POST",
+        body: JSON.stringify({
+          action: "back",
+          step,
+          payFrequency: frequency,
+          selectedEmployeeIds: Array.from(selected),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setMessage(data.error || t("saveFailed"));
+        return;
+      }
+      applyPayload(data);
+      router.replace(`/payroll?step=${data.wizard.step}`);
+    } finally {
+      setBusy(false);
     }
-    const res = await apiFetch("/api/payroll/wizard", {
-      method: "POST",
-      body: JSON.stringify({
-        action: "back",
-        step,
-        payFrequency: frequency,
-        selectedEmployeeIds: Array.from(selected),
-      }),
-    });
-    const data = await res.json();
-    setBusy(false);
-    if (!res.ok) {
-      setMessage(data.error || t("saveFailed"));
-      return;
-    }
-    applyPayload(data);
-    router.replace(`/payroll?step=${data.wizard.step}`);
   }
 
   async function goNext() {
@@ -410,32 +603,24 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
   async function approve() {
     setBusy(true);
     setMessage(null);
-    const res = await apiFetch("/api/payroll/wizard", {
-      method: "POST",
-      body: JSON.stringify({
-        action: "approve",
-        expectedVersion: payload?.payRun.version,
-      }),
-    });
-    const data = await res.json();
-    setBusy(false);
-    if (!res.ok) {
-      setMessage(data.error || t("approveFailed"));
-      return;
+    try {
+      const res = await apiFetch("/api/payroll/wizard", {
+        method: "POST",
+        body: JSON.stringify({
+          action: "approve",
+          expectedVersion: payload?.payRun.version,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setMessage(data.error || t("approveFailed"));
+        return;
+      }
+      applyPayload(data);
+      setFinished(true);
+    } finally {
+      setBusy(false);
     }
-    applyPayload(data);
-    setFinished(true);
-  }
-
-  function patchItem(employeeId: string, patch: Partial<PayItem>) {
-    setItems((prev) =>
-      prev.map((row) => {
-        if (row.employeeId !== employeeId) return row;
-        const next = { ...row, ...patch };
-        next.grossPreview = recomputeGross(next);
-        return next;
-      }),
-    );
   }
 
   function toggleAll(checked: boolean) {
@@ -501,7 +686,12 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
           {message}
         </p>
       ) : null}
-      {savedAt && !message ? (
+      {previewReady && !message ? (
+        <p className="banner-ok" role="status">
+          {t("previewSaved")}
+        </p>
+      ) : null}
+      {savedAt && !message && !previewReady ? (
         <p className="muted payroll-wizard-saved" role="status">
           {t("autoSaved")}
         </p>
@@ -563,10 +753,7 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
               </dd>
               <dt>{t("paymentDate")}</dt>
               <dd>{formatDate(period.payDate, locale)}</dd>
-              <dt>{t("selectedGroup")}</dt>
-              <dd>{freqLabel(frequency)}</dd>
             </dl>
-            <p className="field-hint">{t("periodHint")}</p>
           </div>
         ) : null}
 
@@ -620,8 +807,57 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
 
         {!finished && step === 3 ? (
           <div className="stack">
-            <h2>{t("enterTitle")}</h2>
-            <p className="muted">{t("enterHelp")}</p>
+            <div className="payroll-enter-header">
+              <div>
+                <h2>{t("enterTitle")}</h2>
+                <p className="muted">
+                  {t("enterHelpDated", {
+                    start: formatDate(period.startDate, locale),
+                    end: formatDate(period.endDate, locale),
+                    pay: formatDate(period.payDate, locale),
+                  })}
+                </p>
+              </div>
+              <div className="payroll-add-menu" ref={menuRef}>
+                <button
+                  type="button"
+                  className="button-secondary payroll-add-trigger"
+                  disabled={locked || items.length === 0}
+                  aria-expanded={menuOpen}
+                  onClick={() => setMenuOpen((v) => !v)}
+                >
+                  {t("addIncomeDeductions")} ▾
+                </button>
+                {menuOpen ? (
+                  <div className="payroll-add-panel" role="menu">
+                    <p className="payroll-add-heading">{t("incomeTypes")}</p>
+                    {ADDABLE_COLUMNS.filter((c) => c.group === "income").map((col) => (
+                      <label key={col.id} className="payroll-add-option">
+                        <input
+                          type="checkbox"
+                          checked={visibleColumns.has(col.id)}
+                          onChange={(e) => toggleColumn(col.id, e.target.checked)}
+                        />
+                        {t(col.labelKey)}
+                      </label>
+                    ))}
+                    <p className="payroll-add-heading">{t("deductionTypes")}</p>
+                    {ADDABLE_COLUMNS.filter((c) => c.group === "deduction").map((col) => (
+                      <label key={col.id} className="payroll-add-option">
+                        <input
+                          type="checkbox"
+                          checked={visibleColumns.has(col.id)}
+                          onChange={(e) => toggleColumn(col.id, e.target.checked)}
+                        />
+                        {t(col.labelKey)}
+                      </label>
+                    ))}
+                    <p className="field-hint">{t("addColumnsHint")}</p>
+                  </div>
+                ) : null}
+              </div>
+            </div>
+
             {items.length === 0 ? (
               <p className="muted">{t("enterEmpty")}</p>
             ) : (
@@ -630,15 +866,17 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
                   <thead>
                     <tr>
                       <th>{t("colEmployee")}</th>
+                      <th>{t("colRate")}</th>
                       <th>{t("colPrimary")}</th>
+                      {activeColumns.map((col) => (
+                        <th key={col.id}>{t(col.labelKey)}</th>
+                      ))}
                       <th>{t("colGross")}</th>
-                      <th>{t("colExtras")}</th>
                     </tr>
                   </thead>
                   <tbody>
                     {items.map((row) => {
                       const isSalary = row.payType === "SALARY";
-                      const open = extrasOpen[row.employeeId];
                       return (
                         <tr key={row.employeeId}>
                           <td>
@@ -647,106 +885,46 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
                               <span className="muted">{payTypeLabel(row.payType)}</span>
                             </div>
                           </td>
+                          <td className="tabular">
+                            {isSalary
+                              ? money(row.salaryAmount || 0, locale)
+                              : money(row.hourlyRate || 0, locale)}
+                          </td>
                           <td>
-                            <label className="stack-xs">
-                              <span className="muted">
-                                {isSalary ? t("salaryAmount") : t("regularHours")}
-                              </span>
+                            <input
+                              type="number"
+                              min={0}
+                              step={isSalary ? 0.01 : 0.25}
+                              disabled={locked}
+                              aria-label={isSalary ? t("salaryAmount") : t("regularHours")}
+                              value={isSalary ? (row.salaryPeriodAmount ?? 0) : row.regularHours}
+                              onChange={(e) => {
+                                const value = Number(e.target.value) || 0;
+                                patchItem(
+                                  row.employeeId,
+                                  isSalary
+                                    ? { salaryPeriodAmount: value }
+                                    : { regularHours: value },
+                                );
+                              }}
+                            />
+                          </td>
+                          {activeColumns.map((col) => (
+                            <td key={col.id}>
                               <input
                                 type="number"
                                 min={0}
-                                step={isSalary ? 0.01 : 0.25}
+                                step={col.isHours ? 0.25 : 0.01}
                                 disabled={locked}
-                                value={
-                                  isSalary
-                                    ? (row.salaryPeriodAmount ?? 0)
-                                    : row.regularHours
+                                aria-label={`${row.name} ${t(col.labelKey)}`}
+                                value={getColumnValue(row, col)}
+                                onChange={(e) =>
+                                  patchColumn(row.employeeId, col, Number(e.target.value) || 0)
                                 }
-                                onChange={(e) => {
-                                  const value = Number(e.target.value) || 0;
-                                  patchItem(
-                                    row.employeeId,
-                                    isSalary
-                                      ? { salaryPeriodAmount: value }
-                                      : { regularHours: value },
-                                  );
-                                }}
                               />
-                            </label>
-                          </td>
-                          <td>{money(row.grossPreview ?? 0, locale)}</td>
-                          <td>
-                            <div className="stack-xs">
-                              {!open ? (
-                                <button
-                                  type="button"
-                                  className="button-link"
-                                  disabled={locked}
-                                  onClick={() =>
-                                    setExtrasOpen((prev) => ({
-                                      ...prev,
-                                      [row.employeeId]: true,
-                                    }))
-                                  }
-                                >
-                                  {t("addExtra")}
-                                </button>
-                              ) : (
-                                <>
-                                  <div className="inline-actions">
-                                    <select
-                                      value={addMenu[row.employeeId] || ""}
-                                      disabled={locked}
-                                      onChange={(e) =>
-                                        setAddMenu((prev) => ({
-                                          ...prev,
-                                          [row.employeeId]: e.target.value as ExtraKind | "",
-                                        }))
-                                      }
-                                    >
-                                      <option value="">{t("chooseExtra")}</option>
-                                      {EXTRA_OPTIONS.map((opt) => (
-                                        <option key={opt.kind} value={opt.kind}>
-                                          {t(opt.labelKey)}
-                                        </option>
-                                      ))}
-                                    </select>
-                                  </div>
-                                  {EXTRA_OPTIONS.filter((opt) => Number(row[opt.kind] || 0) > 0 || addMenu[row.employeeId] === opt.kind).map(
-                                    (opt) => (
-                                      <label key={opt.kind} className="stack-xs">
-                                        <span className="muted">{t(opt.labelKey)}</span>
-                                        <input
-                                          type="number"
-                                          min={0}
-                                          step={opt.isHours ? 0.25 : 0.01}
-                                          disabled={locked}
-                                          value={Number(row[opt.kind] || 0)}
-                                          onChange={(e) =>
-                                            patchItem(row.employeeId, {
-                                              [opt.kind]: Number(e.target.value) || 0,
-                                            } as Partial<PayItem>)
-                                          }
-                                        />
-                                      </label>
-                                    ),
-                                  )}
-                                  <button
-                                    type="button"
-                                    className="button-link"
-                                    onClick={() =>
-                                      setExtrasOpen((prev) => ({
-                                        ...prev,
-                                        [row.employeeId]: false,
-                                      }))
-                                    }
-                                  >
-                                    {t("doneExtras")}
-                                  </button>
-                                </>
-                              )}
-                            </div>
-                          </td>
+                            </td>
+                          ))}
+                          <td className="tabular">{money(row.grossPreview ?? 0, locale)}</td>
                         </tr>
                       );
                     })}
@@ -754,12 +932,7 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
                 </table>
               </div>
             )}
-            <p className="muted">
-              {t("selectedCount", {
-                count: selectedEmployees.length || items.length,
-                total: payload.employees.length,
-              })}
-            </p>
+            <p className="field-hint">{t("enterSimpleHint")}</p>
           </div>
         ) : null}
 
@@ -767,30 +940,40 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
           <div className="stack">
             <h2>{t("reviewTitle")}</h2>
             <p className="muted">{t("reviewHelp")}</p>
+
+            <div className="payroll-summary-bar">
+              <div>
+                <span className="muted">{t("payPeriod")}</span>
+                <strong>
+                  {formatDate(period.startDate, locale)} – {formatDate(period.endDate, locale)}
+                </strong>
+              </div>
+              <div>
+                <span className="muted">{t("paymentDate")}</span>
+                <strong>{formatDate(period.payDate, locale)}</strong>
+              </div>
+              <div>
+                <span className="muted">{t("employeesPaid")}</span>
+                <strong>{liveTotals.employeeCount}</strong>
+              </div>
+            </div>
+
             <dl className="payroll-totals">
               <div>
                 <dt>{t("grossPay")}</dt>
                 <dd>{money(liveTotals.gross, locale)}</dd>
               </div>
               <div>
-                <dt>{t("cpp")}</dt>
-                <dd>{money(liveTotals.cpp, locale)}</dd>
-              </div>
-              <div>
-                <dt>{t("ei")}</dt>
-                <dd>{money(liveTotals.ei, locale)}</dd>
-              </div>
-              <div>
                 <dt>{t("tax")}</dt>
-                <dd>{money(liveTotals.tax, locale)}</dd>
+                <dd>{money(liveTotals.tax + liveTotals.cpp + liveTotals.ei, locale)}</dd>
+              </div>
+              <div>
+                <dt>{t("deductions")}</dt>
+                <dd>{money(liveTotals.deductions, locale)}</dd>
               </div>
               <div>
                 <dt>{t("netPay")}</dt>
                 <dd>{money(liveTotals.net, locale)}</dd>
-              </div>
-              <div>
-                <dt>{t("employerCost")}</dt>
-                <dd>{money(liveTotals.employerCost, locale)}</dd>
               </div>
             </dl>
             <p className="field-hint">{t("estimateNote")}</p>
@@ -801,17 +984,34 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
                   <tr>
                     <th>{t("colEmployee")}</th>
                     <th>{t("grossPay")}</th>
+                    <th>{t("tax")}</th>
+                    <th>{t("deductions")}</th>
                     <th>{t("netPay")}</th>
+                    <th>{t("colDetails")}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {items.map((row) => {
                     const statutory = mockStatutoryPreview(row.grossPreview ?? 0);
+                    const ded = deductionTotal(row);
                     return (
                       <tr key={row.employeeId}>
                         <td>{row.name}</td>
-                        <td>{money(statutory.grossPay, locale)}</td>
-                        <td>{money(statutory.netPay, locale)}</td>
+                        <td className="tabular">{money(statutory.grossPay, locale)}</td>
+                        <td className="tabular">
+                          {money(statutory.tax + statutory.cpp + statutory.ei, locale)}
+                        </td>
+                        <td className="tabular">{money(ded, locale)}</td>
+                        <td className="tabular">{money(employeeNet(row), locale)}</td>
+                        <td>
+                          <button
+                            type="button"
+                            className="button-secondary button-compact"
+                            onClick={() => setDetailsId(row.employeeId)}
+                          >
+                            {t("viewDetails")}
+                          </button>
+                        </td>
                       </tr>
                     );
                   })}
@@ -838,22 +1038,20 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
           <div className="stack">
             <h2>{t("approveTitle")}</h2>
             <p className="muted">{t("approveHelp")}</p>
-            <dl className="review-dl">
-              <dt>{t("payPeriod")}</dt>
-              <dd>
-                {formatDate(period.startDate, locale)} – {formatDate(period.endDate, locale)}
-              </dd>
-              <dt>{t("paymentDate")}</dt>
-              <dd>{formatDate(period.payDate, locale)}</dd>
-              <dt>{t("selectedGroup")}</dt>
-              <dd>{freqLabel(frequency)}</dd>
-              <dt>{t("employeesLabel")}</dt>
-              <dd>{liveTotals.employeeCount}</dd>
-              <dt>{t("netPay")}</dt>
-              <dd>{money(liveTotals.net, locale)}</dd>
-              <dt>{t("employerCost")}</dt>
-              <dd>{money(liveTotals.employerCost, locale)}</dd>
-            </dl>
+            <div className="payroll-summary-bar">
+              <div>
+                <span className="muted">{t("paymentDate")}</span>
+                <strong>{formatDate(period.payDate, locale)}</strong>
+              </div>
+              <div>
+                <span className="muted">{t("employeesPaid")}</span>
+                <strong>{liveTotals.employeeCount}</strong>
+              </div>
+              <div>
+                <span className="muted">{t("netPay")}</span>
+                <strong>{money(liveTotals.net, locale)}</strong>
+              </div>
+            </div>
             <ul className="checklist checklist-pending">
               <li>{t("willApprove")}</li>
               <li>{t("willStubs")}</li>
@@ -888,6 +1086,16 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
             >
               {t("saveContinueLater")}
             </button>
+            {step === 3 || step === 4 ? (
+              <button
+                type="button"
+                className="button-secondary"
+                disabled={busy || locked || items.length === 0}
+                onClick={() => void savePreview()}
+              >
+                {t("savePreview")}
+              </button>
+            ) : null}
             {step < 5 ? (
               <button
                 type="button"
@@ -895,7 +1103,7 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
                 disabled={busy || locked}
                 onClick={() => void goNext()}
               >
-                {t("next")}
+                {step === 4 ? t("continueApprove") : t("next")}
               </button>
             ) : (
               <button
@@ -907,6 +1115,68 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
                 {t("approveProcess")}
               </button>
             )}
+          </div>
+        </div>
+      ) : null}
+
+      {detailsRow ? (
+        <div
+          className="payroll-details-backdrop"
+          role="presentation"
+          onClick={() => setDetailsId(null)}
+        >
+          <div
+            className="payroll-details-panel card stack"
+            role="dialog"
+            aria-modal="true"
+            aria-label={t("detailsTitle", { name: detailsRow.name })}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="page-header">
+              <h2>{t("detailsTitle", { name: detailsRow.name })}</h2>
+              <button type="button" className="button-link" onClick={() => setDetailsId(null)}>
+                {t("closeDetails")}
+              </button>
+            </div>
+            <dl className="review-dl">
+              <dt>{t("colEmployee")}</dt>
+              <dd>
+                {detailsRow.name} · {payTypeLabel(detailsRow.payType)}
+              </dd>
+              <dt>
+                {detailsRow.payType === "SALARY" ? t("salaryAmount") : t("regularHours")}
+              </dt>
+              <dd>
+                {detailsRow.payType === "SALARY"
+                  ? money(detailsRow.salaryPeriodAmount ?? 0, locale)
+                  : detailsRow.regularHours}
+              </dd>
+              {ADDABLE_COLUMNS.filter((c) => getColumnValue(detailsRow, c) > 0).flatMap((col) => [
+                <dt key={`${col.id}-dt`}>{t(col.labelKey)}</dt>,
+                <dd key={`${col.id}-dd`}>
+                  {col.isHours
+                    ? getColumnValue(detailsRow, col)
+                    : money(getColumnValue(detailsRow, col), locale)}
+                </dd>,
+              ])}
+              <dt>{t("grossPay")}</dt>
+              <dd>{money(detailsRow.grossPreview ?? 0, locale)}</dd>
+              <dt>{t("tax")}</dt>
+              <dd>
+                {money(
+                  (() => {
+                    const s = mockStatutoryPreview(detailsRow.grossPreview ?? 0);
+                    return s.tax + s.cpp + s.ei;
+                  })(),
+                  locale,
+                )}
+              </dd>
+              <dt>{t("deductions")}</dt>
+              <dd>{money(deductionTotal(detailsRow), locale)}</dd>
+              <dt>{t("netPay")}</dt>
+              <dd>{money(employeeNet(detailsRow), locale)}</dd>
+            </dl>
+            <p className="field-hint">{t("estimateNote")}</p>
           </div>
         </div>
       ) : null}

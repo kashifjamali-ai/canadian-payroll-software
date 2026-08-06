@@ -1905,6 +1905,128 @@ a.dashboard-widget:hover {
   gap: 0.35rem;
 }
 
+.banner-ok {
+  margin: 0;
+  padding: 0.65rem 0.85rem;
+  border-radius: 10px;
+  background: rgba(31, 122, 63, 0.1);
+  color: var(--ok);
+  font-weight: 600;
+}
+
+.payroll-enter-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.75rem;
+  align-items: flex-start;
+}
+
+.payroll-add-menu {
+  position: relative;
+}
+
+.payroll-add-trigger {
+  white-space: nowrap;
+}
+
+.payroll-add-panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 0.35rem);
+  z-index: 20;
+  width: min(18rem, 80vw);
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 12px 28px rgba(20, 32, 27, 0.12);
+  display: grid;
+  gap: 0.35rem;
+}
+
+.payroll-add-heading {
+  margin: 0.35rem 0 0.15rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.payroll-add-option {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0;
+  font-size: 0.92rem;
+}
+
+.payroll-summary-bar {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(15, 106, 77, 0.04);
+}
+
+.payroll-summary-bar > div {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.payroll-summary-bar .muted {
+  font-size: 0.8rem;
+}
+
+.button-compact {
+  padding: 0.35rem 0.7rem;
+  font-size: 0.85rem;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.payroll-details-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: rgba(20, 32, 27, 0.35);
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+}
+
+.payroll-details-panel {
+  width: min(32rem, 100%);
+  max-height: min(85vh, 40rem);
+  overflow: auto;
+}
+
+.payroll-enter-grid th {
+  white-space: nowrap;
+  min-width: 4.5rem;
+}
+
+.payroll-enter-grid input[type="number"] {
+  width: 5.5rem;
+  max-width: 100%;
+  border: none;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  padding: 0.25rem 0.15rem;
+}
+
+.payroll-enter-grid input[type="number"]:focus {
+  border-bottom-color: var(--brand);
+  box-shadow: none;
+}
+
 @media (max-width: 900px) {
   .payroll-wizard-stepper {
     grid-template-columns: 1fr;
@@ -1912,6 +2034,10 @@ a.dashboard-widget:hover {
 
   .payroll-totals {
     grid-template-columns: 1fr 1fr;
+  }
+
+  .payroll-summary-bar {
+    grid-template-columns: 1fr;
   }
 
   .payroll-wizard-actions {
