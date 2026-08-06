@@ -35,13 +35,13 @@ type DashboardData = {
 };
 
 function nextPayrollAction(domainStatus: string | null, locked: boolean) {
-  if (!domainStatus) return { href: "/payroll/enter", labelKey: "startPayroll" as const };
-  if (domainStatus === "REVIEW") return { href: "/payroll/review", labelKey: "reviewPayroll" as const };
+  if (!domainStatus) return { href: "/payroll", labelKey: "startPayroll" as const };
+  if (domainStatus === "REVIEW") return { href: "/payroll?step=4", labelKey: "reviewPayroll" as const };
   if (locked || domainStatus === "COMPLETED" || domainStatus === "VOIDED" || domainStatus === "REVERSED") {
     return { href: "/payroll/complete", labelKey: "viewFinalized" as const };
   }
   if (domainStatus === "DRAFT" || domainStatus === "ENTER_PAY") {
-    return { href: "/payroll/enter", labelKey: "continuePayroll" as const };
+    return { href: "/payroll", labelKey: "continuePayroll" as const };
   }
   return { href: "/payroll", labelKey: "startPayroll" as const };
 }

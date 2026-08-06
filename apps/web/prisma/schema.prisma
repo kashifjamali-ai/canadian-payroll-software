@@ -727,6 +727,10 @@ model PayRun {
   mockNetFactor      Decimal?     @db.Decimal(6, 4)
   /// Optimistic concurrency token for enter-pay / approve races.
   version            Int          @default(1)
+  /// Guided payroll wizard step (1–5). Additive; unused by legacy pages.
+  wizardStep         Int          @default(1)
+  /// Guided wizard draft state (pay frequency, selected employees, progress).
+  wizardState        Json?
   validatedAt        DateTime?
   previewedAt        DateTime?
   approvedAt         DateTime?

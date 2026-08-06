@@ -75,3 +75,27 @@ export function mockGrossPreview(input: {
 function round2(n: number) {
   return Math.round((n + Number.EPSILON) * 100) / 100;
 }
+
+/**
+ * Illustrative statutory breakdown for wizard Review / Approve steps.
+ * Not CRA-accurate — replaced by the production Canadian payroll engine later.
+ */
+export function mockStatutoryPreview(grossPay: number) {
+  const gross = Math.max(0, Number(grossPay) || 0);
+  const cpp = round2(Math.min(gross * 0.0595, 150));
+  const ei = round2(Math.min(gross * 0.0166, 40));
+  const tax = round2(gross * 0.12);
+  const net = round2(Math.max(0, gross - cpp - ei - tax));
+  const employerCpp = round2(cpp);
+  const employerEi = round2(ei * 1.4);
+  const employerCost = round2(gross + employerCpp + employerEi);
+  return {
+    grossPay: round2(gross),
+    cpp,
+    ei,
+    tax,
+    netPay: net,
+    employerCost,
+    estimateOnly: true as const,
+  };
+}

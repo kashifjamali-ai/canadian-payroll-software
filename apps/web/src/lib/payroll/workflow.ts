@@ -8,6 +8,7 @@ import {
   type PayPeriod,
 } from "@prisma/client";
 import { mockGrossPreview } from "@/lib/payroll/mock-calc";
+import { suggestPeriodDates } from "@/lib/payroll/pay-period-dates";
 import { allocatePayrollNumber } from "@/lib/payroll/numbering";
 import { buildApprovalSnapshot, snapshotAsJson } from "@/lib/payroll/snapshot";
 import {
@@ -17,6 +18,8 @@ import {
   toDomainPayRunStatus,
 } from "@/lib/payroll/status";
 import { collectReviewWarnings } from "@/lib/payroll/warnings";
+import { isPayrollFrequency, type PayrollFrequency } from "@/lib/payroll-options";
+import { parseWizardState } from "@/lib/payroll/wizard-state";
 import { prisma } from "@/lib/prisma";
 
 /** Customer-facing payroll workflow: Enter Pay → Review & Approve → Complete */
@@ -61,14 +64,13 @@ export function canTransition(from: PayRunStatus, to: PayRunStatus): boolean {
 
 export { isEditablePayRunStatus, isImmutablePayRunStatus };
 
-function biweeklyPeriodDates(now = new Date()) {
-  const end = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const start = new Date(end);
-  start.setDate(start.getDate() - 13);
-  const payDate = new Date(end);
-  payDate.setDate(payDate.getDate() + 3);
-  const label = `PP-${start.toISOString().slice(0, 10)}`;
-  return { start, end, payDate, label };
+async function companyPayFrequency(companyId: string): Promise<PayrollFrequency> {
+  const foundation = await prisma.companyPayrollFoundation.findUnique({
+    where: { companyId },
+    select: { payrollFrequency: true },
+  });
+  const raw = foundation?.payrollFrequency;
+  return raw && isPayrollFrequency(raw) ? raw : "BIWEEKLY";
 }
 
 export async function getOrCreateCurrentPayRun(companyId: string) {
@@ -78,7 +80,8 @@ export async function getOrCreateCurrentPayRun(companyId: string) {
   });
 
   if (!payPeriod) {
-    const dates = biweeklyPeriodDates();
+    const frequency = await companyPayFrequency(companyId);
+    const dates = suggestPeriodDates(frequency);
     payPeriod = await prisma.payPeriod.create({
       data: {
         companyId,
@@ -424,9 +427,16 @@ export async function validatePeriodOverlap(
 }
 
 export function serializePayRunContext(
-  payRun: PayRun & { payPeriod: PayPeriod; payrollNumber?: string | null; version?: number },
+  payRun: PayRun & {
+    payPeriod: PayPeriod;
+    payrollNumber?: string | null;
+    version?: number;
+    wizardStep?: number;
+    wizardState?: unknown;
+  },
 ) {
   const domain = toDomainPayRunStatus(payRun.status);
+  const wizard = parseWizardState(payRun.wizardState);
   return {
     id: payRun.id,
     payrollNumber: payRun.payrollNumber ?? null,
@@ -437,6 +447,8 @@ export function serializePayRunContext(
     locked: isImmutablePayRunStatus(payRun.status),
     kind: payRun.kind,
     step: customerStepFromStatus(payRun.status),
+    wizardStep: payRun.wizardStep ?? wizard.maxReachedStep ?? 1,
+    wizardState: wizard,
     updatedAt:
       "updatedAt" in payRun && payRun.updatedAt
         ? (payRun.updatedAt as Date).toISOString()
