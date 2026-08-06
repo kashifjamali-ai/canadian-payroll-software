@@ -1,0 +1,26 @@
+# WageHub local development only — PostgreSQL on localhost
+# Do not use these credentials in production.
+# Do not deploy this compose file to cloud hosting.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: wagehub-postgres
+    restart: unless-stopped
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: wagehub
+      POSTGRES_PASSWORD: wagehub_local_dev_only
+      POSTGRES_DB: wagehub
+    volumes:
+      - wagehub_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wagehub -d wagehub"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  wagehub_pg_data:
+    name: wagehub_pg_data

@@ -1,0 +1,9 @@
+{
+  "auth.registerTitle": "ਆਪਣਾ WageHub ਖਾਤਾ ਬਣਾਓ",
+  "auth.registerSubtitle": "ਸਿਰਫ਼ ਕਾਲਪਨਿਕ ਕੰਪਨੀ ਡਾਟਾ ਨਾ�ਾਲਪਨਿਕ ਕੰਪਨੀ ਡਾਟਾ ਨਾਲ ਸ਼ੁਰੂ ਕਰੋ।",
+  "auth.registerFailed": "ਖਾਤਾ ਨਹੀਂ ਬਣਾਇਆ ਜਾ ਸਕਿਆ।",
+  "auth.registerSuccess": "ਖਾਤਾ ਬਣ ਗਿਆ। ਅੱਗੇ ਵਧਣ ਲਈ ਆਪਣੀ ਈਮੇ�ਗੇ ਵਧਣ ਲਈ ਆਪਣੀ ਈਮੇਲ ਦੀ ਪੁਸ਼ਟੀ ਕਰੋ।",
+  "auth.createAccount": "ਖਾਤਾ ਬਣਾਓ",
+  "auth.haveAccount": "ਪਹਿਲਾਂ �": "ਖਾਤਾ ਬਣਾਓ",
+  "auth.haveAccount": "ਪਹਿਲਾਂ ਤੋਂ ਖਾਤਾ ਹੈ? ਸਾਈਨ ਇਨ ਕਰੋ"
+}

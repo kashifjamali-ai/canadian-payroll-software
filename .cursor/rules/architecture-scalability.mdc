@@ -1,0 +1,45 @@
+---
+description: Prioritize scalable, maintainable architecture for future WageHub modules
+alwaysApply: true
+---
+
+# Architecture: Scalability and Maintainability
+
+Whenever implementing a feature, **prioritize scalability and maintainability over speed**.
+
+Design so these future modules can be added **without major refactoring**:
+
+- Accounting
+- HR
+- Benefits
+- Time Tracking
+- Scheduling
+- AI Assistant
+- Multi-Entity Management
+
+## Design principles
+
+1. **Modular boundaries** — Keep domain logic in clear modules/packages (e.g. auth/tenant, company, employees, payroll). Avoid dumping unrelated business rules into shared UI or a single “god” service.
+2. **Tenant-first** — Every business entity is scoped through Organization / Company membership. Never resolve tenancy from client-supplied IDs alone; always verify membership server-side.
+3. **Stable contracts** — Prefer explicit API routes, typed DTOs (Zod), and Prisma models with clear ownership. Extend by additive schema/API changes; avoid breaking renames of core tenancy concepts.
+4. **Payroll is a module, not the whole product** — Hours entry, pay runs, and CRA artifacts live under payroll. Do not hard-wire UI/nav assuming payroll is the only workflow.
+5. **Role- and permission-ready** — Authorize through org/company roles and permission helpers, not ad-hoc `if (email === …)` checks, so HR/Accounting/Multi-Entity roles can plug in later.
+6. **UI composition** — Use shared primitives and empty states. Feature pages should compose modules; avoid one-off layouts that cannot host future nav sections.
+7. **Events over tight coupling** — Prefer `recordActivity` / audit-style side effects and clear service functions over cross-importing unrelated feature internals.
+8. **Additive evolution** — New capabilities (Benefits, Scheduling, AI) should add tables/routes/packages rather than rewriting Organization/Company/User foundations.
+
+## When choosing between approaches
+
+- Prefer a slightly larger, clearer structure over a quick shortcut that collapses domains.
+- Prefer nullable/optional fields and new tables over overloading unrelated columns.
+- Prefer server authorization and domain services that future modules can call.
+- Do **not** implement future modules early—only keep seams open for them.
+
+## Out of scope for shortcuts
+
+Do not optimize for demo speed by:
+
+- Bypassing tenant guards
+- Embedding multi-domain logic in a single page or route handler
+- Using unstructured JSON blobs as the long-term source of truth for core entities
+- Coupling employer and accountant modes in ways that block multi-entity expansion

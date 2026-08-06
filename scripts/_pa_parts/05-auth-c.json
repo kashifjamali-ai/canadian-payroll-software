@@ -1,0 +1,9 @@
+{
+  "auth.forgotPassword": "ਪਾਸਵਰਡ ਭੁੱਲ ਗਏ?",
+  "auth.forgotTitle": "ਆਪਣਾ ਪਾਸਵਰਡ ਰੀਸੈਟ ਕਰੋ",
+  "auth.forgotSubtitle": "ਅਸੀਂ ਡਿਵੈਲਪਮੈਂਟ ਲਈ ਇੱਕ ਸਥਾਨਕ ਪੁਸ਼ਟੀ ਈਮੇਲ ਫਾਈਲ ਲਿਖਾਂਗੇ।",
+  "auth.sendResetLink": "ਰੀਸੈਟ ਲਿੰਕ ਭੇਜੋ",
+  "auth.resetRequested": "ਜੇ ਖਾ��ਾ ਮੌਜੂਦ ਹ�ਿੰਕ ਭੇਜੋ",
+  "auth.resetRequested": "ਜੇ ਖਾਤਾ ਮੌਜੂਦ ਹੈ, ਤਾਂ ਰੀਸੈਟ ਲਿੰਕ ਸਥਾਨਕ ਤੌਰ ’ਤੇ ਸੇਵ ਕੀਤਾ ਗਿਆ।",
+  "auth.resetTitle": "ਨਵਾਂ ਪਾਸਵਰਡ ਚੁਣੋ"
+}

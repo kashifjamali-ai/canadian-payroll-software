@@ -1,0 +1,960 @@
+"use client";
+
+import { useTranslations } from "next-intl";
+import { FormEvent, useCallback, useEffect, useState } from "react";
+import { Link } from "@/i18n/navigation";
+import { apiFetch } from "@/lib/auth/fetch";
+import { PROVINCES } from "@/lib/provinces";
+
+type EmployeeNote = {
+  id: string;
+  body: string;
+  createdAt: string;
+};
+
+type PayrollHistoryRun = {
+  id: string;
+  label?: string;
+  status: string;
+  totalNet?: number | null;
+  paidAt?: string | null;
+  payPeriod?: { label: string; payDate: string };
+};
+
+type AuditLogEntry = {
+  id: string;
+  action: string;
+  entityType: string | null;
+  entityId: string | null;
+  createdAt: string;
+};
+
+type EmployeeDetail = {
+  id: string;
+  employeeNumber: string;
+  firstName: string;
+  lastName: string;
+  preferredName: string | null;
+  email: string | null;
+  phone: string | null;
+  addressLine1: string | null;
+  addressLine2: string | null;
+  city: string | null;
+  provinceCode: string | null;
+  postalCode: string | null;
+  status: string;
+  positionTitle: string | null;
+  employmentType: string;
+  payType: string;
+  hourlyRate: number | null;
+  salaryAmount: number | null;
+  commissionRate: number | null;
+  pieceRate: number | null;
+  hireDate: string | null;
+  terminationDate: string | null;
+  emergencyContactName: string | null;
+  emergencyContactPhone: string | null;
+  emergencyContactRelation: string | null;
+  vacationPercent: number | null;
+  vacationPayMethod: string | null;
+  sinMasked?: string | null;
+  banking: {
+    institutionNumber: string | null;
+    transitNumber: string | null;
+    accountNumberMasked: string | null;
+    hasAccount: boolean;
+  } | null;
+  taxProfile: {
+    sinMasked: string | null;
+    federalTD1ClaimCents: number | null;
+    provincialTD1ClaimCents: number | null;
+    taxProvinceCode: string | null;
+    taxYear: number | null;
+  } | null;
+  documents: {
+    id: string;
+    title: string;
+    category: string;
+    notes: string | null;
+    uploadedAt: string;
+  }[];
+  notes?: EmployeeNote[];
+};
+
+const TABS = [
+  "overview",
+  "employment",
+  "compensation",
+  "tax",
+  "banking",
+  "vacation",
+  "documents",
+  "notes",
+  "payrollHistory",
+  "auditLog",
+] as const;
+
+type Tab = (typeof TABS)[number];
+
+function formatDate(iso: string | null | undefined, locale: string) {
+  if (!iso) return "—";
+  return new Date(iso).toLocaleDateString(locale, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
+}
+
+export function EmployeeDetailClient({
+  employeeId,
+  locale,
+}: {
+  employeeId: string;
+  locale: string;
+}) {
+  const t = useTranslations("employeeDetail");
+  const tOptions = useTranslations("options");
+  const [employee, setEmployee] = useState<EmployeeDetail | null>(null);
+  const [tab, setTab] = useState<Tab>("overview");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const [docTitle, setDocTitle] = useState("");
+  const [docCategory, setDocCategory] = useState("GENERAL");
+  const [accountNumber, setAccountNumber] = useState("");
+  const [noteBody, setNoteBody] = useState("");
+  const [revealedSin, setRevealedSin] = useState<string | null>(null);
+  const [revealedBank, setRevealedBank] = useState<string | null>(null);
+  const [revealPassword, setRevealPassword] = useState("");
+  const [needsPassword, setNeedsPassword] = useState(false);
+  const [revealTarget, setRevealTarget] = useState<"sin" | "bank" | null>(null);
+  const [payrollHistory, setPayrollHistory] = useState<PayrollHistoryRun[]>([]);
+  const [payrollHistoryLoading, setPayrollHistoryLoading] = useState(false);
+  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
+  const [auditLoading, setAuditLoading] = useState(false);
+
+  const load = useCallback(() => {
+    fetch(`/api/employees/${employeeId}`)
+      .then((r) => r.json())
+      .then((data) => setEmployee(data.employee))
+      .finally(() => setLoading(false));
+  }, [employeeId]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  useEffect(() => {
+    if (tab !== "payrollHistory") return;
+    setPayrollHistoryLoading(true);
+    fetch(`/api/payroll/history?employeeId=${encodeURIComponent(employeeId)}`)
+      .then((r) => r.json())
+      .then((data) => setPayrollHistory(data.runs || []))
+      .finally(() => setPayrollHistoryLoading(false));
+  }, [tab, employeeId]);
+
+  useEffect(() => {
+    if (tab !== "auditLog") return;
+    setAuditLoading(true);
+    fetch("/api/audit/recent")
+      .then((r) => r.json())
+      .then((data) => {
+        const logs = (data.logs || []).filter(
+          (log: AuditLogEntry) =>
+            log.entityType === "Employee" && log.entityId === employeeId,
+        );
+        setAuditLogs(logs);
+      })
+      .finally(() => setAuditLoading(false));
+  }, [tab, employeeId]);
+
+  async function save(patch: Record<string, unknown>) {
+    setSaving(true);
+    setMessage(null);
+    const response = await apiFetch(`/api/employees/${employeeId}`, {
+      method: "PATCH",
+      body: JSON.stringify(patch),
+    });
+    setSaving(false);
+    if (response.ok) {
+      const data = await response.json();
+      setEmployee(data.employee);
+      setMessage(t("saved"));
+      setAccountNumber("");
+    } else {
+      setMessage(t("saveFailed"));
+    }
+  }
+
+  async function revealSensitive(field: "sin" | "bank", password?: string) {
+    setMessage(null);
+    const endpoint =
+      field === "sin"
+        ? `/api/employees/${employeeId}/reveal-sin`
+        : `/api/employees/${employeeId}/reveal-bank`;
+    const response = await apiFetch(endpoint, {
+      method: "POST",
+      body: JSON.stringify(password ? { password } : {}),
+    });
+    const data = await response.json();
+    if (response.ok) {
+      if (field === "sin") {
+        setRevealedSin(data.sin);
+      } else {
+        setRevealedBank(data.accountNumber);
+      }
+      setRevealPassword("");
+      setNeedsPassword(false);
+      setRevealTarget(null);
+      return;
+    }
+    if (
+      response.status === 403 &&
+      typeof data.error === "string" &&
+      data.error.toLowerCase().includes("password")
+    ) {
+      setNeedsPassword(true);
+      setRevealTarget(field);
+      return;
+    }
+    setMessage(data.error || t("revealFailed"));
+  }
+
+  async function handleProfileSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (!employee) return;
+    await save({
+      firstName: employee.firstName,
+      lastName: employee.lastName,
+      preferredName: employee.preferredName,
+      email: employee.email,
+      phone: employee.phone,
+      addressLine1: employee.addressLine1,
+      addressLine2: employee.addressLine2,
+      city: employee.city,
+      provinceCode: employee.provinceCode,
+      postalCode: employee.postalCode,
+      status: employee.status,
+      emergencyContactName: employee.emergencyContactName,
+      emergencyContactPhone: employee.emergencyContactPhone,
+      emergencyContactRelation: employee.emergencyContactRelation,
+    });
+  }
+
+  async function addDocument(e: FormEvent) {
+    e.preventDefault();
+    if (!docTitle.trim()) return;
+    const response = await apiFetch(`/api/employees/${employeeId}/documents`, {
+      method: "POST",
+      body: JSON.stringify({ title: docTitle, category: docCategory }),
+    });
+    if (response.ok) {
+      setDocTitle("");
+      load();
+      setMessage(t("documentAdded"));
+    }
+  }
+
+  async function addNote(e: FormEvent) {
+    e.preventDefault();
+    if (!noteBody.trim()) return;
+    const response = await apiFetch(`/api/employees/${employeeId}/notes`, {
+      method: "POST",
+      body: JSON.stringify({ body: noteBody }),
+    });
+    if (response.ok) {
+      setNoteBody("");
+      load();
+      setMessage(t("noteAdded"));
+    }
+  }
+
+  function updateField<K extends keyof EmployeeDetail>(field: K, value: EmployeeDetail[K]) {
+    setEmployee((prev) => (prev ? { ...prev, [field]: value } : prev));
+  }
+
+  const maskedSin =
+    employee?.taxProfile?.sinMasked ?? employee?.sinMasked ?? null;
+
+  if (loading) return <p className="muted">{t("loading")}</p>;
+  if (!employee) return <p className="muted">{t("notFound")}</p>;
+
+  return (
+    <div className="stack">
+      <section className="card stack">
+        <div className="page-header">
+          <div>
+            <h1>
+              {employee.firstName} {employee.lastName}
+            </h1>
+            <p className="muted">
+              #{employee.employeeNumber} ·{" "}
+              <span className="badge neutral">
+                {tOptions(`employeeStatus.${employee.status}` as "employeeStatus.ACTIVE")}
+              </span>
+            </p>
+          </div>
+          <Link href="/employees" className="button-link">
+            {t("backToList")}
+          </Link>
+        </div>
+
+        <nav className="employee-tabs" aria-label={t("tabsLabel")}>
+          {TABS.map((key) => (
+            <button
+              key={key}
+              type="button"
+              className="employee-tab"
+              data-active={tab === key}
+              onClick={() => setTab(key)}
+            >
+              {t(`tabs.${key}`)}
+            </button>
+          ))}
+        </nav>
+      </section>
+
+      {needsPassword && revealTarget ? (
+        <section className="card stack form-narrow">
+          <h2>{t("revealPassword")}</h2>
+          <label>
+            {t("revealPassword")}
+            <input
+              type="password"
+              value={revealPassword}
+              onChange={(e) => setRevealPassword(e.target.value)}
+              autoFocus
+            />
+          </label>
+          <div className="quick-actions">
+            <button
+              type="button"
+              className="button-primary"
+              onClick={() => void revealSensitive(revealTarget, revealPassword)}
+            >
+              {revealTarget === "sin" ? t("revealSin") : t("revealBank")}
+            </button>
+            <button
+              type="button"
+              className="button-link"
+              onClick={() => {
+                setNeedsPassword(false);
+                setRevealTarget(null);
+                setRevealPassword("");
+              }}
+            >
+              {t("cancelReveal")}
+            </button>
+          </div>
+        </section>
+      ) : null}
+
+      {tab === "overview" && (
+        <form className="card stack" onSubmit={handleProfileSubmit}>
+          <h2>{t("tabs.overview")}</h2>
+          <label>
+            {t("employeeStatus")}
+            <select
+              value={employee.status}
+              onChange={(e) => updateField("status", e.target.value)}
+            >
+              {(["ONBOARDING", "ACTIVE", "INACTIVE", "TERMINATED"] as const).map((v) => (
+                <option key={v} value={v}>
+                  {tOptions(`employeeStatus.${v}`)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            {t("firstName")}
+            <input
+              value={employee.firstName}
+              onChange={(e) => updateField("firstName", e.target.value)}
+              required
+            />
+          </label>
+          <label>
+            {t("lastName")}
+            <input
+              value={employee.lastName}
+              onChange={(e) => updateField("lastName", e.target.value)}
+              required
+            />
+          </label>
+          <label>
+            {t("preferredName")}
+            <input
+              value={employee.preferredName || ""}
+              onChange={(e) => updateField("preferredName", e.target.value || null)}
+            />
+          </label>
+          <label>
+            {t("email")}
+            <input
+              type="email"
+              value={employee.email || ""}
+              onChange={(e) => updateField("email", e.target.value || null)}
+            />
+          </label>
+          <label>
+            {t("phone")}
+            <input
+              value={employee.phone || ""}
+              onChange={(e) => updateField("phone", e.target.value || null)}
+            />
+          </label>
+          <label>
+            {t("addressLine1")}
+            <input
+              value={employee.addressLine1 || ""}
+              onChange={(e) => updateField("addressLine1", e.target.value || null)}
+            />
+          </label>
+          <label>
+            {t("city")}
+            <input
+              value={employee.city || ""}
+              onChange={(e) => updateField("city", e.target.value || null)}
+            />
+          </label>
+          <label>
+            {t("province")}
+            <select
+              value={employee.provinceCode || ""}
+              onChange={(e) => updateField("provinceCode", e.target.value || null)}
+            >
+              <option value="">—</option>
+              {PROVINCES.map((p) => (
+                <option key={p.code} value={p.code}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            {t("emergencyName")}
+            <input
+              value={employee.emergencyContactName || ""}
+              onChange={(e) => updateField("emergencyContactName", e.target.value || null)}
+            />
+          </label>
+          <label>
+            {t("emergencyPhone")}
+            <input
+              value={employee.emergencyContactPhone || ""}
+              onChange={(e) => updateField("emergencyContactPhone", e.target.value || null)}
+            />
+          </label>
+          <button type="submit" className="button-primary" disabled={saving}>
+            {t("save")}
+          </button>
+        </form>
+      )}
+
+      {tab === "employment" && (
+        <form
+          className="card stack"
+          onSubmit={(e) => {
+            e.preventDefault();
+            save({
+              positionTitle: employee.positionTitle,
+              employmentType: employee.employmentType,
+              hireDate: employee.hireDate,
+              terminationDate: employee.terminationDate,
+            });
+          }}
+        >
+          <h2>{t("tabs.employment")}</h2>
+          <label>
+            {t("position")}
+            <input
+              value={employee.positionTitle || ""}
+              onChange={(e) => updateField("positionTitle", e.target.value || null)}
+            />
+          </label>
+          <label>
+            {t("employmentType")}
+            <select
+              value={employee.employmentType}
+              onChange={(e) => updateField("employmentType", e.target.value)}
+            >
+              {(["FULL_TIME", "PART_TIME", "SEASONAL", "CONTRACT"] as const).map((v) => (
+                <option key={v} value={v}>
+                  {tOptions(`employmentType.${v}`)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            {t("hireDate")}
+            <input
+              type="date"
+              value={employee.hireDate?.slice(0, 10) || ""}
+              onChange={(e) =>
+                updateField(
+                  "hireDate",
+                  e.target.value ? new Date(e.target.value).toISOString() : null,
+                )
+              }
+            />
+          </label>
+          <button type="submit" className="button-primary" disabled={saving}>
+            {t("save")}
+          </button>
+        </form>
+      )}
+
+      {tab === "compensation" && (
+        <form
+          className="card stack"
+          onSubmit={(e) => {
+            e.preventDefault();
+            save({
+              payType: employee.payType,
+              hourlyRate: employee.hourlyRate,
+              salaryAmount: employee.salaryAmount,
+              commissionRate: employee.commissionRate,
+              pieceRate: employee.pieceRate,
+            });
+          }}
+        >
+          <h2>{t("tabs.compensation")}</h2>
+          <label>
+            {t("payType")}
+            <select
+              value={employee.payType}
+              onChange={(e) => updateField("payType", e.target.value)}
+            >
+              {(["HOURLY", "SALARY", "COMMISSION", "PIECEWORK"] as const).map((v) => (
+                <option key={v} value={v}>
+                  {tOptions(`payType.${v}` as "payType.HOURLY")}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            {t("hourlyRate")}
+            <input
+              type="number"
+              min="0"
+              step="0.01"
+              value={employee.hourlyRate ?? ""}
+              onChange={(e) =>
+                updateField("hourlyRate", e.target.value ? parseFloat(e.target.value) : null)
+              }
+            />
+          </label>
+          <label>
+            {t("salaryAmount")}
+            <input
+              type="number"
+              min="0"
+              step="0.01"
+              value={employee.salaryAmount ?? ""}
+              onChange={(e) =>
+                updateField("salaryAmount", e.target.value ? parseFloat(e.target.value) : null)
+              }
+            />
+          </label>
+          <label>
+            {t("pieceRate")}
+            <input
+              type="number"
+              min="0"
+              step="0.01"
+              value={employee.pieceRate ?? ""}
+              onChange={(e) =>
+                updateField("pieceRate", e.target.value ? parseFloat(e.target.value) : null)
+              }
+            />
+          </label>
+          <button type="submit" className="button-primary" disabled={saving}>
+            {t("save")}
+          </button>
+        </form>
+      )}
+
+      {tab === "tax" && (
+        <form
+          className="card stack"
+          onSubmit={(e) => {
+            e.preventDefault();
+            save({
+              taxProfile: {
+                federalTD1ClaimCents: employee.taxProfile?.federalTD1ClaimCents,
+                provincialTD1ClaimCents: employee.taxProfile?.provincialTD1ClaimCents,
+                taxProvinceCode: employee.taxProfile?.taxProvinceCode,
+                taxYear: employee.taxProfile?.taxYear,
+              },
+            });
+          }}
+        >
+          <h2>{t("tabs.tax")}</h2>
+          <p className="muted">{t("taxNote")}</p>
+          {maskedSin || revealedSin ? (
+            <div className="stack">
+              <p>
+                {t("sinMasked")}: {revealedSin ?? maskedSin}
+              </p>
+              {!revealedSin ? (
+                <button
+                  type="button"
+                  className="button-secondary"
+                  onClick={() => void revealSensitive("sin")}
+                >
+                  {t("revealSin")}
+                </button>
+              ) : null}
+            </div>
+          ) : (
+            <p className="muted">{t("noSin")}</p>
+          )}
+          <label>
+            {t("federalTd1")}
+            <input
+              type="number"
+              min="0"
+              value={employee.taxProfile?.federalTD1ClaimCents ?? ""}
+              onChange={(e) =>
+                setEmployee((prev) =>
+                  prev
+                    ? {
+                        ...prev,
+                        taxProfile: {
+                          ...prev.taxProfile!,
+                          federalTD1ClaimCents: e.target.value
+                            ? parseInt(e.target.value, 10)
+                            : null,
+                        },
+                      }
+                    : prev,
+                )
+              }
+            />
+          </label>
+          <label>
+            {t("provincialTd1")}
+            <input
+              type="number"
+              min="0"
+              value={employee.taxProfile?.provincialTD1ClaimCents ?? ""}
+              onChange={(e) =>
+                setEmployee((prev) =>
+                  prev
+                    ? {
+                        ...prev,
+                        taxProfile: {
+                          ...prev.taxProfile!,
+                          provincialTD1ClaimCents: e.target.value
+                            ? parseInt(e.target.value, 10)
+                            : null,
+                        },
+                      }
+                    : prev,
+                )
+              }
+            />
+          </label>
+          <label>
+            {t("taxProvince")}
+            <select
+              value={employee.taxProfile?.taxProvinceCode || ""}
+              onChange={(e) =>
+                setEmployee((prev) =>
+                  prev
+                    ? {
+                        ...prev,
+                        taxProfile: {
+                          ...prev.taxProfile!,
+                          taxProvinceCode: e.target.value || null,
+                        },
+                      }
+                    : prev,
+                )
+              }
+            >
+              <option value="">—</option>
+              {PROVINCES.map((p) => (
+                <option key={p.code} value={p.code}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            {t("taxYear")}
+            <input
+              type="number"
+              value={employee.taxProfile?.taxYear ?? new Date().getFullYear()}
+              onChange={(e) =>
+                setEmployee((prev) =>
+                  prev
+                    ? {
+                        ...prev,
+                        taxProfile: {
+                          ...prev.taxProfile!,
+                          taxYear: parseInt(e.target.value, 10),
+                        },
+                      }
+                    : prev,
+                )
+              }
+            />
+          </label>
+          <button type="submit" className="button-primary" disabled={saving}>
+            {t("save")}
+          </button>
+        </form>
+      )}
+
+      {tab === "banking" && (
+        <form
+          className="card stack"
+          onSubmit={(e) => {
+            e.preventDefault();
+            save({
+              banking: {
+                institutionNumber: employee.banking?.institutionNumber,
+                transitNumber: employee.banking?.transitNumber,
+                accountNumber: accountNumber || undefined,
+              },
+            });
+          }}
+        >
+          <h2>{t("tabs.banking")}</h2>
+          {employee.banking?.accountNumberMasked || revealedBank ? (
+            <div className="stack">
+              <p>
+                {t("accountMasked")}: {revealedBank ?? employee.banking?.accountNumberMasked}
+              </p>
+              {!revealedBank && employee.banking?.hasAccount ? (
+                <button
+                  type="button"
+                  className="button-secondary"
+                  onClick={() => void revealSensitive("bank")}
+                >
+                  {t("revealBank")}
+                </button>
+              ) : null}
+            </div>
+          ) : (
+            <p className="badge warn">{t("noBanking")}</p>
+          )}
+          <label>
+            {t("institutionNumber")}
+            <input
+              value={employee.banking?.institutionNumber || ""}
+              onChange={(e) =>
+                setEmployee((prev) =>
+                  prev
+                    ? {
+                        ...prev,
+                        banking: {
+                          ...prev.banking!,
+                          institutionNumber: e.target.value || null,
+                        },
+                      }
+                    : prev,
+                )
+              }
+            />
+          </label>
+          <label>
+            {t("transitNumber")}
+            <input
+              value={employee.banking?.transitNumber || ""}
+              onChange={(e) =>
+                setEmployee((prev) =>
+                  prev
+                    ? {
+                        ...prev,
+                        banking: {
+                          ...prev.banking!,
+                          transitNumber: e.target.value || null,
+                        },
+                      }
+                    : prev,
+                )
+              }
+            />
+          </label>
+          <label>
+            {t("accountNumber")}
+            <input
+              value={accountNumber}
+              onChange={(e) => setAccountNumber(e.target.value)}
+              placeholder={t("accountNumberPlaceholder")}
+            />
+          </label>
+          <button type="submit" className="button-primary" disabled={saving}>
+            {t("save")}
+          </button>
+        </form>
+      )}
+
+      {tab === "vacation" && (
+        <form
+          className="card stack"
+          onSubmit={(e) => {
+            e.preventDefault();
+            save({
+              vacationPercent: employee.vacationPercent,
+              vacationPayMethod: employee.vacationPayMethod,
+            });
+          }}
+        >
+          <h2>{t("tabs.vacation")}</h2>
+          <label>
+            {t("vacationPercent")}
+            <input
+              type="number"
+              min="0"
+              max="100"
+              step="0.001"
+              value={employee.vacationPercent ?? ""}
+              onChange={(e) =>
+                updateField(
+                  "vacationPercent",
+                  e.target.value ? parseFloat(e.target.value) : null,
+                )
+              }
+            />
+          </label>
+          <label>
+            {t("vacationPayMethod")}
+            <input
+              value={employee.vacationPayMethod || ""}
+              onChange={(e) => updateField("vacationPayMethod", e.target.value || null)}
+            />
+          </label>
+          <button type="submit" className="button-primary" disabled={saving}>
+            {t("save")}
+          </button>
+        </form>
+      )}
+
+      {tab === "documents" && (
+        <section className="card stack">
+          <h2>{t("tabs.documents")}</h2>
+          {employee.documents.length === 0 ? (
+            <p className="muted">{t("noDocuments")}</p>
+          ) : (
+            <ul className="timeline">
+              {employee.documents.map((doc) => (
+                <li key={doc.id} className="timeline-item">
+                  <span className="timeline-dot" aria-hidden />
+                  <div>
+                    <strong>{doc.title}</strong>
+                    <p className="timeline-meta muted">
+                      {doc.category} · {formatDate(doc.uploadedAt, locale)}
+                    </p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+          <form className="stack form-narrow" onSubmit={addDocument}>
+            <label>
+              {t("documentTitle")}
+              <input value={docTitle} onChange={(e) => setDocTitle(e.target.value)} required />
+            </label>
+            <label>
+              {t("documentCategory")}
+              <input value={docCategory} onChange={(e) => setDocCategory(e.target.value)} />
+            </label>
+            <button type="submit" className="button-secondary">
+              {t("addDocument")}
+            </button>
+          </form>
+        </section>
+      )}
+
+      {tab === "notes" && (
+        <section className="card stack">
+          <h2>{t("tabs.notes")}</h2>
+          {!employee.notes?.length ? (
+            <p className="muted">{t("noNotes")}</p>
+          ) : (
+            <ul className="timeline">
+              {employee.notes.map((note) => (
+                <li key={note.id} className="timeline-item">
+                  <span className="timeline-dot" aria-hidden />
+                  <div>
+                    <p>{note.body}</p>
+                    <p className="timeline-meta muted">{formatDate(note.createdAt, locale)}</p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+          <form className="stack form-narrow" onSubmit={addNote}>
+            <label>
+              {t("noteBody")}
+              <textarea
+                value={noteBody}
+                onChange={(e) => setNoteBody(e.target.value)}
+                rows={4}
+                required
+              />
+            </label>
+            <button type="submit" className="button-secondary">
+              {t("addNote")}
+            </button>
+          </form>
+        </section>
+      )}
+
+      {tab === "payrollHistory" && (
+        <section className="card stack">
+          <h2>{t("tabs.payrollHistory")}</h2>
+          {payrollHistoryLoading ? (
+            <p className="muted">{t("loading")}</p>
+          ) : payrollHistory.length === 0 ? (
+            <p className="muted">{t("noPayrollHistory")}</p>
+          ) : (
+            <ul className="timeline">
+              {payrollHistory.map((run) => (
+                <li key={run.id} className="timeline-item">
+                  <span className="timeline-dot" aria-hidden />
+                  <div>
+                    <strong>{run.payPeriod?.label ?? run.label ?? run.id}</strong>
+                    <p className="timeline-meta muted">
+                      {run.status}
+                      {run.paidAt ? ` · ${formatDate(run.paidAt, locale)}` : ""}
+                    </p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="muted">{t("enginePending")}</p>
+        </section>
+      )}
+
+      {tab === "auditLog" && (
+        <section className="card stack">
+          <h2>{t("tabs.auditLog")}</h2>
+          {auditLoading ? (
+            <p className="muted">{t("loading")}</p>
+          ) : auditLogs.length === 0 ? (
+            <p className="muted">{t("noAudit")}</p>
+          ) : (
+            <ul className="timeline">
+              {auditLogs.map((log) => (
+                <li key={log.id} className="timeline-item">
+                  <span className="timeline-dot" aria-hidden />
+                  <div>
+                    <strong>{log.action}</strong>
+                    <p className="timeline-meta muted">{formatDate(log.createdAt, locale)}</p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
+      {message ? <p className="badge ok">{message}</p> : null}
+    </div>
+  );
+}

@@ -1,0 +1,9 @@
+{
+  "auth.login": "ਲਾਗਇਨ",
+  "auth.logout": "ਲਾਗਆਉਟ",
+  "auth.security": "ਸੁਰੱਖਿਆ",
+  "auth.loginTitle": "WageHub ਵਿੱਚ ਸਾਈਨ ਇਨ ਕਰੋ",
+  "auth.loginSubtitle": "ਇਸ ਸਥਾਨਕ ਡਿ�ਨ ਕਰੋ",
+  "auth.loginSubtitle": "ਇਸ ਸਥਾਨਕ ਡਿਵੈਲਪਮੈਂਟ ਵਾਤਾਵਰਣ ਲਈ ਆਪਣੀ ਈਮੇਲ �ਾਵਰਣ ਲਈ ਆਪਣੀ ਈਮੇਲ ਅਤੇ ਪਾਸਵਰਡ ਵਰਤੋ।",
+  "auth.loginFailed": "ਸਾਈਨ ਇਨ ਨਹੀਂ ਹੋ ਸਕਿਆ।"
+}

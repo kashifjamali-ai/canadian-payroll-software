@@ -1,0 +1,236 @@
+import { EmployeeStatus, EmploymentType, PayRunStatus } from "@prisma/client";
+import { z } from "zod";
+import { requireCsrf } from "@/lib/api-guard";
+import { jsonError, jsonOk } from "@/lib/api";
+import { getApiTenant, requirePermission } from "@/lib/api-tenant";
+import { recordActivity } from "@/lib/activity";
+import { requestMeta } from "@/lib/auth/session";
+import { mockGrossPreview } from "@/lib/payroll/mock-calc";
+import {
+  isEditablePayRunStatus,
+  toDomainPayRunStatus,
+} from "@/lib/payroll/status";
+import {
+  getOrCreateCurrentPayRun,
+  serializePayrollItem,
+  submitForReview,
+} from "@/lib/payroll/workflow";
+import { prisma } from "@/lib/prisma";
+
+const hoursItemSchema = z.object({
+  employeeId: z.string(),
+  regularHours: z.number().min(0).default(0),
+  overtimeHours: z.number().min(0).default(0),
+  vacationHours: z.number().min(0).default(0),
+  statHolidayHours: z.number().min(0).default(0),
+  sickHours: z.number().min(0).default(0),
+  bonusAmount: z.number().min(0).default(0),
+  commissionAmount: z.number().min(0).default(0),
+  pieceUnits: z.number().min(0).default(0),
+  miles: z.number().min(0).default(0),
+  salaryPeriodAmount: z.number().min(0).optional().nullable(),
+  expenseReimbursement: z.number().min(0).default(0),
+  otherIncome: z.number().min(0).default(0),
+  deductionAmount: z.number().min(0).default(0),
+  benefitAmount: z.number().min(0).default(0),
+  hourlyRate: z.number().min(0).optional().nullable(),
+  pieceRate: z.number().min(0).optional().nullable(),
+});
+
+const postSchema = z.object({
+  items: z.array(hoursItemSchema).min(1),
+  submitForReview: z.boolean().optional(),
+});
+
+export async function GET() {
+  const { error, ctx } = await getApiTenant();
+  if (error) return error;
+  if (!ctx!.activeCompany) return jsonError("No active company.", 404);
+  const viewError = requirePermission(ctx!, "payroll.view");
+  if (viewError) return viewError;
+
+  const companyId = ctx!.activeCompany.id;
+  const { payRun } = await getOrCreateCurrentPayRun(companyId);
+
+  const items = await prisma.payrollItem.findMany({
+    where: { payRunId: payRun.id },
+    include: { employee: true },
+    orderBy: { employee: { lastName: "asc" } },
+  });
+
+  const activeEmployees = await prisma.employee.findMany({
+    where: {
+      companyId,
+      status: EmployeeStatus.ACTIVE,
+      payrollActive: true,
+      isDraft: false,
+    },
+    orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
+  });
+
+  const domain = toDomainPayRunStatus(payRun.status);
+  return jsonOk({
+    payRunId: payRun.id,
+    status: domain.status,
+    locked: !isEditablePayRunStatus(payRun.status),
+    approvedAt: payRun.approvedAt?.toISOString() ?? null,
+    version: payRun.version,
+    items: items.map(serializePayrollItem),
+    activeEmployees: activeEmployees.map((e) => ({
+      id: e.id,
+      name: `${e.firstName} ${e.lastName}`,
+      payType: e.payType,
+      hourlyRate: e.hourlyRate ? Number(e.hourlyRate) : null,
+      salaryAmount: e.salaryAmount ? Number(e.salaryAmount) : null,
+      perMileRate: e.perMileRate ? Number(e.perMileRate) : null,
+      pieceRate: e.pieceRate ? Number(e.pieceRate) : null,
+      defaultRegularHours: e.defaultRegularHours ? Number(e.defaultRegularHours) : null,
+      overtimeMultiplier: e.overtimeMultiplier ? Number(e.overtimeMultiplier) : 1.5,
+    })),
+  });
+}
+
+export async function POST(request: Request) {
+  const csrfError = await requireCsrf(request);
+  if (csrfError) return csrfError;
+
+  const { error, ctx } = await getApiTenant();
+  if (error) return error;
+  if (!ctx!.activeCompany) return jsonError("No active company.", 404);
+  const enterError = requirePermission(ctx!, "payroll.enter");
+  if (enterError) return enterError;
+
+  const body = await request.json().catch(() => null);
+  const parsed = postSchema.safeParse(body);
+  if (!parsed.success) return jsonError("Invalid pay entry data.");
+
+  const companyId = ctx!.activeCompany.id;
+  const { payRun } = await getOrCreateCurrentPayRun(companyId);
+
+  if (payRun.status !== PayRunStatus.DRAFT && payRun.status !== PayRunStatus.HOURS_ENTRY) {
+    return jsonError("This payroll is locked or in review and cannot be edited here.", 400);
+  }
+
+  const employeeIds = parsed.data.items.map((i) => i.employeeId);
+  const employees = await prisma.employee.findMany({
+    where: { id: { in: employeeIds }, companyId, isDraft: false },
+  });
+  const employeeMap = new Map(employees.map((e) => [e.id, e]));
+
+  for (const item of parsed.data.items) {
+    const employee = employeeMap.get(item.employeeId);
+    if (!employee) continue;
+
+    const rate = item.hourlyRate ?? (employee.hourlyRate ? Number(employee.hourlyRate) : 0);
+    const pieceRate = item.pieceRate ?? (employee.pieceRate ? Number(employee.pieceRate) : 0);
+    const grossPreview = mockGrossPreview({
+      payType: employee.payType,
+      hourlyRate: rate,
+      salaryAmount: employee.salaryAmount ? Number(employee.salaryAmount) : null,
+      perMileRate: employee.perMileRate ? Number(employee.perMileRate) : null,
+      pieceRate,
+      pieceUnits: item.pieceUnits,
+      miles: item.miles,
+      salaryPeriodAmount: item.salaryPeriodAmount,
+      regularHours: item.regularHours,
+      overtimeHours: item.overtimeHours,
+      vacationHours: item.vacationHours,
+      statHolidayHours: item.statHolidayHours,
+      sickHours: item.sickHours,
+      bonusAmount: item.bonusAmount,
+      commissionAmount: item.commissionAmount,
+      expenseReimbursement: item.expenseReimbursement,
+      otherIncome: item.otherIncome,
+      deductionAmount: item.deductionAmount,
+      benefitAmount: item.benefitAmount,
+      overtimeMultiplier: employee.overtimeMultiplier
+        ? Number(employee.overtimeMultiplier)
+        : 1.5,
+    });
+
+    await prisma.payrollItem.upsert({
+      where: { payRunId_employeeId: { payRunId: payRun.id, employeeId: item.employeeId } },
+      update: {
+        payType: employee.payType,
+        hourlyRate: rate,
+        salaryAmount: employee.salaryAmount,
+        pieceRate,
+        regularHours: item.regularHours,
+        overtimeHours: item.overtimeHours,
+        vacationHours: item.vacationHours,
+        statHolidayHours: item.statHolidayHours,
+        sickHours: item.sickHours,
+        bonusAmount: item.bonusAmount,
+        commissionAmount: item.commissionAmount,
+        pieceUnits: item.pieceUnits,
+        miles: item.miles,
+        salaryPeriodAmount: item.salaryPeriodAmount,
+        expenseReimbursement: item.expenseReimbursement,
+        otherIncome: item.otherIncome,
+        deductionAmount: item.deductionAmount,
+        benefitAmount: item.benefitAmount,
+        grossPreview,
+        netPreview: null,
+      },
+      create: {
+        payRunId: payRun.id,
+        employeeId: item.employeeId,
+        payType: employee.payType,
+        hourlyRate: rate,
+        salaryAmount: employee.salaryAmount,
+        pieceRate,
+        regularHours: item.regularHours,
+        overtimeHours: item.overtimeHours,
+        vacationHours: item.vacationHours,
+        statHolidayHours: item.statHolidayHours,
+        sickHours: item.sickHours,
+        bonusAmount: item.bonusAmount,
+        commissionAmount: item.commissionAmount,
+        pieceUnits: item.pieceUnits,
+        miles: item.miles,
+        salaryPeriodAmount: item.salaryPeriodAmount,
+        expenseReimbursement: item.expenseReimbursement,
+        otherIncome: item.otherIncome,
+        deductionAmount: item.deductionAmount,
+        benefitAmount: item.benefitAmount,
+        grossPreview,
+      },
+    });
+  }
+
+  const itemCount = await prisma.payrollItem.count({ where: { payRunId: payRun.id } });
+  await prisma.payRun.update({
+    where: { id: payRun.id },
+    data: { employeeCount: itemCount, status: PayRunStatus.HOURS_ENTRY },
+  });
+
+  await recordActivity({
+    summary: `Pay entry saved (${itemCount} employees)`,
+    action: "payroll.hours_saved",
+    actorUserId: ctx!.user.id,
+    organizationId: ctx!.organization?.id,
+    companyId,
+    entityType: "PayRun",
+    entityId: payRun.id,
+    ...requestMeta(request),
+  });
+
+  if (parsed.data.submitForReview) {
+    const review = await submitForReview(payRun.id, companyId);
+    if (!review.ok) {
+      return jsonError(review.errors[0]?.message ?? "Validation failed.", 400, {
+        errors: review.errors,
+        warnings: review.warnings,
+      });
+    }
+    return jsonOk({
+      ok: true,
+      payRunId: payRun.id,
+      redirectTo: "/payroll/review",
+      status: PayRunStatus.REVIEW,
+      warnings: review.warnings,
+    });
+  }
+
+  return jsonOk({ ok: true, payRunId: payRun.id });
+}

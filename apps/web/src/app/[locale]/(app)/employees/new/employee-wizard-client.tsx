@@ -1,0 +1,590 @@
+"use client";
+
+import { useTranslations } from "next-intl";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Link, useRouter } from "@/i18n/navigation";
+import { apiFetch } from "@/lib/auth/fetch";
+import { PROVINCES } from "@/lib/provinces";
+import { PageHeader } from "@/components/shell/page-header";
+
+const STEPS = [
+  "personal",
+  "employment",
+  "compensation",
+  "tax",
+  "banking",
+  "vacation",
+  "documents",
+  "review",
+] as const;
+
+type Step = (typeof STEPS)[number];
+
+type EmployeeDraft = Record<string, unknown> & {
+  id: string;
+  wizardStep?: number;
+};
+
+export function EmployeeWizardClient({ resumeId }: { resumeId?: string }) {
+  const t = useTranslations("employeeWizard");
+  const tOptions = useTranslations("options");
+  const router = useRouter();
+  const searchParams = useSearchParams();
+
+  const [stepIdx, setStepIdx] = useState(0);
+  const [employeeId, setEmployeeId] = useState<string | null>(resumeId ?? null);
+  const [employee, setEmployee] = useState<EmployeeDraft | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [form, setForm] = useState<Record<string, string | boolean | number>>({});
+  const initStarted = useRef(false);
+
+  const currentStep = STEPS[stepIdx];
+
+  const loadEmployee = useCallback(async (id: string) => {
+    const res = await fetch(`/api/employees/${id}`);
+    const data = await res.json();
+    if (data.employee) {
+      setEmployee(data.employee);
+      setForm((prev) => ({ ...prev, ...flattenEmployee(data.employee) }));
+      if (data.employee.wizardStep) {
+        setStepIdx(Math.min(Math.max(data.employee.wizardStep - 1, 0), STEPS.length - 1));
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    if (initStarted.current) return;
+    initStarted.current = true;
+
+    async function init() {
+      const id = resumeId ?? searchParams.get("id");
+      if (id) {
+        setEmployeeId(id);
+        await loadEmployee(id);
+        setLoading(false);
+        return;
+      }
+      const idempotencyKey =
+        typeof crypto !== "undefined" && "randomUUID" in crypto
+          ? `draft-${crypto.randomUUID()}`
+          : `draft-${Date.now()}`;
+      const res = await apiFetch("/api/employees/draft", {
+        method: "POST",
+        body: "{}",
+        headers: { "Idempotency-Key": idempotencyKey },
+      });
+      const data = await res.json();
+      if (res.ok && data.employee) {
+        setEmployeeId(data.employee.id);
+        setEmployee(data.employee);
+        router.replace(`/employees/new?id=${encodeURIComponent(data.employee.id)}`);
+      } else {
+        setError(data.error || t("createFailed"));
+      }
+      setLoading(false);
+    }
+    void init();
+  }, [resumeId, searchParams, loadEmployee, t, router]);
+
+  function flattenEmployee(emp: Record<string, unknown>) {
+    const flat: Record<string, string | boolean | number> = {};
+    for (const [k, v] of Object.entries(emp)) {
+      if (v == null) continue;
+      if (typeof v === "string" || typeof v === "number" || typeof v === "boolean") {
+        flat[k] = v;
+      }
+    }
+    return flat;
+  }
+
+  function setField(key: string, value: string | boolean | number) {
+    setForm((prev) => ({ ...prev, [key]: value }));
+  }
+
+  function buildStepPayload(step: Step): Record<string, unknown> {
+    switch (step) {
+      case "personal":
+        return {
+          firstName: String(form.firstName || ""),
+          lastName: String(form.lastName || ""),
+          preferredName: form.preferredName ? String(form.preferredName) : null,
+          email: form.email ? String(form.email) : null,
+          phone: form.phone ? String(form.phone) : null,
+          sin: form.sin ? String(form.sin) : null,
+          addressLine1: form.addressLine1 ? String(form.addressLine1) : null,
+          city: form.city ? String(form.city) : null,
+          provinceCode: form.provinceCode ? String(form.provinceCode) : null,
+          postalCode: form.postalCode ? String(form.postalCode) : null,
+          emergencyContactName: form.emergencyContactName
+            ? String(form.emergencyContactName)
+            : null,
+          emergencyContactPhone: form.emergencyContactPhone
+            ? String(form.emergencyContactPhone)
+            : null,
+        };
+      case "employment":
+        return {
+          status: form.status ? String(form.status) : "ACTIVE",
+          positionTitle: form.positionTitle ? String(form.positionTitle) : null,
+          department: form.department ? String(form.department) : null,
+          employmentType: form.employmentType ? String(form.employmentType) : "FULL_TIME",
+          hireDate: form.hireDate ? new Date(String(form.hireDate)).toISOString() : null,
+          payrollActive: form.payrollActive !== false,
+        };
+      case "compensation":
+        return {
+          payType: form.payType ? String(form.payType) : "HOURLY",
+          hourlyRate: form.hourlyRate ? Number(form.hourlyRate) : null,
+          salaryAmount: form.salaryAmount ? Number(form.salaryAmount) : null,
+          perMileRate: form.perMileRate ? Number(form.perMileRate) : null,
+          defaultRegularHours: form.defaultRegularHours
+            ? Number(form.defaultRegularHours)
+            : null,
+          payFrequency: form.payFrequency ? String(form.payFrequency) : null,
+          paymentMethod: form.paymentMethod ? String(form.paymentMethod) : null,
+        };
+      case "tax":
+        return {
+          taxProvinceCode: form.taxProvinceCode ? String(form.taxProvinceCode) : null,
+          federalTD1ClaimCents: form.federalTD1ClaimCents
+            ? Number(form.federalTD1ClaimCents)
+            : null,
+          provincialTD1ClaimCents: form.provincialTD1ClaimCents
+            ? Number(form.provincialTD1ClaimCents)
+            : null,
+          taxYear: new Date().getFullYear(),
+        };
+      case "banking":
+        return {
+          paymentMethod: form.paymentMethod ? String(form.paymentMethod) : null,
+          institutionNumber: form.institutionNumber ? String(form.institutionNumber) : null,
+          transitNumber: form.transitNumber ? String(form.transitNumber) : null,
+          accountNumber: form.accountNumber ? String(form.accountNumber) : null,
+        };
+      case "vacation":
+        return {
+          vacationPercent: form.vacationPercent ? Number(form.vacationPercent) : null,
+          vacationPayMethod: form.vacationPayMethod ? String(form.vacationPayMethod) : null,
+        };
+      case "documents":
+        return {
+          documents: form.documentTitle
+            ? [{ title: String(form.documentTitle), category: "GENERAL" }]
+            : [],
+        };
+      default:
+        return {};
+    }
+  }
+
+  async function saveStep(step: Step, advance = false) {
+    if (!employeeId) return false;
+    setSaving(true);
+    setError(null);
+    const res = await apiFetch(`/api/employees/${employeeId}/wizard`, {
+      method: "PATCH",
+      body: JSON.stringify({ step, payload: buildStepPayload(step) }),
+    });
+    const data = await res.json();
+    setSaving(false);
+    if (!res.ok) {
+      setError(data.error || t("saveFailed"));
+      return false;
+    }
+    setEmployee(data.employee);
+    if (advance && stepIdx < STEPS.length - 1) setStepIdx((i) => i + 1);
+    return true;
+  }
+
+  async function saveDraft() {
+    await saveStep(currentStep, false);
+  }
+
+  async function goNext() {
+    const ok = await saveStep(currentStep, true);
+    if (!ok) return;
+  }
+
+  async function finalize(addAnother = false) {
+    if (!employeeId) return;
+    setSaving(true);
+    setError(null);
+    await saveStep("review", false);
+    const res = await apiFetch(`/api/employees/${employeeId}/finalize`, {
+      method: "POST",
+      body: "{}",
+    });
+    const data = await res.json();
+    setSaving(false);
+    if (!res.ok) {
+      setError(data.error || t("finalizeFailed"));
+      return;
+    }
+    if (addAnother) {
+      router.push("/employees/new");
+      router.refresh();
+    } else {
+      router.push(`/employees/${employeeId}`);
+      router.refresh();
+    }
+  }
+
+  if (loading) return <p className="muted">{t("loading")}</p>;
+
+  return (
+    <section className="stack employee-wizard">
+      <PageHeader
+        title={t("title")}
+        actions={
+          <Link href="/employees" className="button-link">
+            {t("cancel")}
+          </Link>
+        }
+      />
+
+      <div className="card stack">
+      <ol className="wizard-stepper" aria-label={t("stepsLabel")}>
+        {STEPS.map((step, idx) => (
+          <li
+            key={step}
+            className="wizard-step"
+            data-done={idx < stepIdx}
+            data-active={idx === stepIdx}
+          >
+            <span className="wizard-step-marker">{idx + 1}</span>
+            <span className="wizard-step-label">{t(`steps.${step}`)}</span>
+          </li>
+        ))}
+      </ol>
+
+      <div className="wizard-panel stack">
+        {currentStep === "personal" ? (
+          <>
+            <label>
+              {t("firstName")}
+              <input
+                value={String(form.firstName ?? "")}
+                onChange={(e) => setField("firstName", e.target.value)}
+                required
+              />
+            </label>
+            <label>
+              {t("lastName")}
+              <input
+                value={String(form.lastName ?? "")}
+                onChange={(e) => setField("lastName", e.target.value)}
+                required
+              />
+            </label>
+            <label>
+              {t("sin")}
+              <input
+                value={String(form.sin ?? "")}
+                onChange={(e) => setField("sin", e.target.value)}
+                placeholder="XXX XXX XXX"
+                autoComplete="off"
+              />
+              <span className="field-hint">{t("sinHint")}</span>
+            </label>
+            <label>
+              {t("email")}
+              <input
+                type="email"
+                value={String(form.email ?? "")}
+                onChange={(e) => setField("email", e.target.value)}
+              />
+            </label>
+            <label>
+              {t("province")}
+              <select
+                value={String(form.provinceCode ?? "")}
+                onChange={(e) => setField("provinceCode", e.target.value)}
+              >
+                <option value="">{t("selectProvince")}</option>
+                {PROVINCES.map((p) => (
+                  <option key={p.code} value={p.code}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </>
+        ) : null}
+
+        {currentStep === "employment" ? (
+          <>
+            <label>
+              {t("position")}
+              <input
+                value={String(form.positionTitle ?? "")}
+                onChange={(e) => setField("positionTitle", e.target.value)}
+              />
+            </label>
+            <label>
+              {t("employmentType")}
+              <select
+                value={String(form.employmentType ?? "FULL_TIME")}
+                onChange={(e) => setField("employmentType", e.target.value)}
+              >
+                {["FULL_TIME", "PART_TIME", "CASUAL", "CONTRACT"].map((v) => (
+                  <option key={v} value={v}>
+                    {tOptions(`employmentType.${v}`)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              {t("hireDate")}
+              <input
+                type="date"
+                value={String(form.hireDate ?? "").slice(0, 10)}
+                onChange={(e) => setField("hireDate", e.target.value)}
+              />
+            </label>
+            <label>
+              {t("status")}
+              <select
+                value={String(form.status ?? "ACTIVE")}
+                onChange={(e) => setField("status", e.target.value)}
+              >
+                {["ACTIVE", "ONBOARDING", "SEASONAL"].map((v) => (
+                  <option key={v} value={v}>
+                    {tOptions(`employeeStatus.${v}`)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </>
+        ) : null}
+
+        {currentStep === "compensation" ? (
+          <>
+            <label>
+              {t("payType")}
+              <select
+                value={String(form.payType ?? "HOURLY")}
+                onChange={(e) => setField("payType", e.target.value)}
+              >
+                {["HOURLY", "SALARY", "PER_MILE", "PIECEWORK", "COMMISSION", "MIXED"].map(
+                  (v) => (
+                    <option key={v} value={v}>
+                      {tOptions(`payType.${v}`)}
+                    </option>
+                  ),
+                )}
+              </select>
+            </label>
+            {form.payType === "SALARY" || !form.payType ? (
+              form.payType === "SALARY" ? (
+                <label>
+                  {t("salaryAmount")}
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={String(form.salaryAmount ?? "")}
+                    onChange={(e) => setField("salaryAmount", e.target.value)}
+                  />
+                </label>
+              ) : (
+                <label>
+                  {t("hourlyRate")}
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={String(form.hourlyRate ?? "")}
+                    onChange={(e) => setField("hourlyRate", e.target.value)}
+                  />
+                </label>
+              )
+            ) : null}
+            {form.payType === "PER_MILE" ? (
+              <label>
+                {t("perMileRate")}
+                <input
+                  type="number"
+                  min="0"
+                  step="0.0001"
+                  value={String(form.perMileRate ?? "")}
+                  onChange={(e) => setField("perMileRate", e.target.value)}
+                />
+              </label>
+            ) : null}
+            <label>
+              {t("defaultRegularHours")}
+              <input
+                type="number"
+                min="0"
+                step="0.25"
+                value={String(form.defaultRegularHours ?? "40")}
+                onChange={(e) => setField("defaultRegularHours", e.target.value)}
+              />
+            </label>
+          </>
+        ) : null}
+
+        {currentStep === "tax" ? (
+          <>
+            <p className="muted">{t("taxNote")}</p>
+            <label>
+              {t("taxProvince")}
+              <select
+                value={String(form.taxProvinceCode ?? form.provinceCode ?? "")}
+                onChange={(e) => setField("taxProvinceCode", e.target.value)}
+              >
+                {PROVINCES.map((p) => (
+                  <option key={p.code} value={p.code}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              {t("federalTd1")}
+              <input
+                type="number"
+                min="0"
+                value={String(form.federalTD1ClaimCents ?? "0")}
+                onChange={(e) => setField("federalTD1ClaimCents", e.target.value)}
+              />
+            </label>
+          </>
+        ) : null}
+
+        {currentStep === "banking" ? (
+          <>
+            <label>
+              {t("institutionNumber")}
+              <input
+                maxLength={3}
+                value={String(form.institutionNumber ?? "")}
+                onChange={(e) => setField("institutionNumber", e.target.value)}
+              />
+            </label>
+            <label>
+              {t("transitNumber")}
+              <input
+                maxLength={5}
+                value={String(form.transitNumber ?? "")}
+                onChange={(e) => setField("transitNumber", e.target.value)}
+              />
+            </label>
+            <label>
+              {t("accountNumber")}
+              <input
+                value={String(form.accountNumber ?? "")}
+                onChange={(e) => setField("accountNumber", e.target.value)}
+                autoComplete="off"
+              />
+              <span className="field-hint">{t("accountHint")}</span>
+            </label>
+          </>
+        ) : null}
+
+        {currentStep === "vacation" ? (
+          <>
+            <label>
+              {t("vacationPercent")}
+              <input
+                type="number"
+                min="0"
+                max="100"
+                step="0.001"
+                value={String(form.vacationPercent ?? "4")}
+                onChange={(e) => setField("vacationPercent", e.target.value)}
+              />
+            </label>
+            <label>
+              {t("vacationPayMethod")}
+              <select
+                value={String(form.vacationPayMethod ?? "EACH_PAY")}
+                onChange={(e) => setField("vacationPayMethod", e.target.value)}
+              >
+                <option value="EACH_PAY">{t("vacationEachPay")}</option>
+                <option value="RETAINED">{t("vacationRetained")}</option>
+              </select>
+            </label>
+          </>
+        ) : null}
+
+        {currentStep === "documents" ? (
+          <>
+            <p className="muted">{t("documentsNote")}</p>
+            <label>
+              {t("documentTitle")}
+              <input
+                value={String(form.documentTitle ?? "")}
+                onChange={(e) => setField("documentTitle", e.target.value)}
+              />
+            </label>
+          </>
+        ) : null}
+
+        {currentStep === "review" ? (
+          <div className="review-summary stack">
+            <p>{t("reviewIntro")}</p>
+            <dl className="review-dl">
+              <dt>{t("firstName")}</dt>
+              <dd>{String(form.firstName ?? "—")}</dd>
+              <dt>{t("lastName")}</dt>
+              <dd>{String(form.lastName ?? "—")}</dd>
+              <dt>{t("position")}</dt>
+              <dd>{String(form.positionTitle ?? "—")}</dd>
+              <dt>{t("payType")}</dt>
+              <dd>
+                {tOptions(`payType.${String(form.payType ?? "HOURLY")}`)}
+              </dd>
+              <dt>{t("sin")}</dt>
+              <dd>{employee?.sinMasked ? String(employee.sinMasked) : t("maskedPending")}</dd>
+            </dl>
+          </div>
+        ) : null}
+
+        {error ? <p className="field-error">{error}</p> : null}
+      </div>
+
+      <div className="wizard-actions">
+        <button
+          type="button"
+          className="button-secondary"
+          disabled={stepIdx === 0 || saving}
+          onClick={() => setStepIdx((i) => Math.max(0, i - 1))}
+        >
+          {t("back")}
+        </button>
+        <button type="button" className="button-secondary" disabled={saving} onClick={saveDraft}>
+          {t("saveDraft")}
+        </button>
+        {currentStep !== "review" ? (
+          <button type="button" className="button-primary" disabled={saving} onClick={goNext}>
+            {t("next")}
+          </button>
+        ) : (
+          <>
+            <button
+              type="button"
+              className="button-primary"
+              disabled={saving}
+              onClick={() => finalize(false)}
+            >
+              {t("createEmployee")}
+            </button>
+            <button
+              type="button"
+              className="button-secondary"
+              disabled={saving}
+              onClick={() => finalize(true)}
+            >
+              {t("createAndAnother")}
+            </button>
+          </>
+        )}
+      </div>
+      </div>
+    </section>
+  );
+}

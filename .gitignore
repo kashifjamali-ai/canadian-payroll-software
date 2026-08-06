@@ -1,0 +1,30 @@
+# Dependencies
+node_modules/
+
+# Local environment files (never commit secrets)
+.env
+.env.local
+.env.*.local
+apps/web/.env
+apps/web/.env.local
+
+# Logs and OS files
+*.log
+.DS_Store
+Thumbs.db
+
+# Build outputs (future apps)
+dist/
+build/
+.next/
+coverage/
+
+# Local file uploads / dev email
+storage/
+uploads/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+node_modules/

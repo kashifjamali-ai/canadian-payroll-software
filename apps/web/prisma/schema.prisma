@@ -1,0 +1,872 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model AppMeta {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  value     String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+enum OrganizationType {
+  EMPLOYER
+  ACCOUNTING_FIRM
+}
+
+enum OrgRole {
+  ORG_ADMIN
+  ORG_STAFF
+  ORG_READ_ONLY
+  ORG_MEMBER // legacy alias mapped as staff in app logic
+}
+
+enum CompanyRole {
+  COMPANY_ADMIN
+  PAYROLL_PREPARER
+  EMPLOYER_APPROVER
+  COMPANY_VIEWER
+}
+
+enum CompanyStatus {
+  PROSPECT
+  ONBOARDING
+  ACTIVE
+  INACTIVE
+  ARCHIVED
+}
+
+enum InvitationStatus {
+  PENDING
+  ACCEPTED
+  REVOKED
+  EXPIRED
+}
+
+enum InvitationTarget {
+  ORGANIZATION
+  COMPANY
+}
+
+model Organization {
+  id             String           @id @default(cuid())
+  name           String
+  type           OrganizationType @default(EMPLOYER)
+  phone          String?
+  email          String?
+  website        String?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  companies      Company[]
+  memberships    Membership[]
+  invitations    Invitation[]
+  auditLogs      AuditLog[]
+  notifications  Notification[]
+  activityEvents ActivityEvent[]
+  clientTags     ClientTag[]
+  activeUsers    User[]           @relation("ActiveOrganization")
+}
+
+model Company {
+  id                  String           @id @default(cuid())
+  organizationId      String
+  legalName           String
+  operatingName       String?
+  businessNumber      String?
+  craPayrollAccount   String?
+  gstHstNumber        String?
+  wcbNumber           String?
+  corporationNumber   String?
+  businessType        String?
+  industry            String?
+  provinceCode        String
+  countryCode         String           @default("CA")
+  addressLine1        String?
+  addressLine2        String?
+  city                String?
+  postalCode          String?
+  mainPhone           String?
+  generalEmail        String?
+  website             String?
+  logoPath            String?
+  brandColor          String?
+  emailSignature      String?
+  pdfBrandingEnabled  Boolean          @default(true)
+  payrollContactName  String?
+  payrollContactEmail String?
+  payrollContactPhone String?
+  clientStatus        CompanyStatus    @default(ONBOARDING)
+  status              CompanyStatus    @default(ACTIVE)
+  setupStep           Int              @default(0)
+  createdByUserId     String?
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
+  organization        Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  memberships         CompanyMembership[]
+  auditLogs           AuditLog[]
+  usersActiveHere     User[]           @relation("ActiveCompany")
+  invitations         Invitation[]
+  payrollFoundation   CompanyPayrollFoundation?
+  notes               ClientNote[]
+  tags                CompanyTag[]
+  activityEvents      ActivityEvent[]
+  notifications       Notification[]
+  employees           Employee[]
+  payPeriods          PayPeriod[]
+  payRuns             PayRun[]
+  craFilings          CraFiling[]
+
+  @@index([organizationId])
+  @@index([clientStatus])
+}
+
+model CompanyPayrollFoundation {
+  id                       String   @id @default(cuid())
+  companyId                String   @unique
+  payrollFrequency         String?
+  defaultPaymentMethod     String?
+  remittanceFrequency      String?
+  defaultVacationTreatment String?
+  defaultHolidayJurisdiction String?
+  overtimePolicyPlaceholder String?
+  createdAt                DateTime @default(now())
+  updatedAt                DateTime @updatedAt
+  company                  Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+}
+
+model User {
+  id                 String               @id @default(cuid())
+  email              String               @unique
+  emailNormalized    String               @unique
+  firstName          String
+  lastName           String
+  preferredName      String?
+  jobTitle           String?
+  phone              String?
+  timezone           String               @default("America/Regina")
+  photoPath          String?
+  passwordHash       String
+  emailVerifiedAt    DateTime?
+  preferredLocale    String               @default("en-CA")
+  mfaEnabled         Boolean              @default(false)
+  accountTypeIntent  OrganizationType?
+  activeCompanyId    String?
+  activeOrganizationId String?
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
+  activeCompany      Company?             @relation("ActiveCompany", fields: [activeCompanyId], references: [id])
+  activeOrganization Organization?        @relation("ActiveOrganization", fields: [activeOrganizationId], references: [id])
+  memberships        Membership[]
+  companyMemberships CompanyMembership[]
+  sessions           Session[]
+  emailTokens        EmailVerificationToken[]
+  passwordTokens     PasswordResetToken[]
+  pendingEmails      PendingEmailChange[]
+  mfaSecret          MfaSecret?
+  mfaBackupCodes     MfaBackupCode[]
+  loginActivities    LoginActivity[]
+  auditLogs          AuditLog[]           @relation("AuditActor")
+  invitationsSent    Invitation[]         @relation("InvitationSender")
+  notifications      Notification[]
+  activityEvents     ActivityEvent[]      @relation("ActivityActor")
+  notesAuthored      ClientNote[]
+}
+
+model PendingEmailChange {
+  id        String    @id @default(cuid())
+  userId    String
+  newEmail  String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Membership {
+  id             String       @id @default(cuid())
+  userId         String
+  organizationId String
+  role           OrgRole      @default(ORG_STAFF)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, organizationId])
+  @@index([organizationId])
+}
+
+model CompanyMembership {
+  id        String      @id @default(cuid())
+  userId    String
+  companyId String
+  role      CompanyRole @default(COMPANY_VIEWER)
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  company   Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, companyId])
+  @@index([companyId])
+}
+
+model Session {
+  id               String    @id @default(cuid())
+  userId           String
+  tokenHash        String    @unique
+  expiresAt        DateTime
+  revokedAt        DateTime?
+  ipAddress        String?
+  userAgent        String?
+  pendingMfaUserId String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model LoginActivity {
+  id        String   @id @default(cuid())
+  userId    String
+  success   Boolean
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+model EmailVerificationToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model MfaSecret {
+  id               String    @id @default(cuid())
+  userId           String    @unique
+  secretCiphertext String
+  enabledAt        DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model MfaBackupCode {
+  id        String    @id @default(cuid())
+  userId    String
+  codeHash  String
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Invitation {
+  id             String           @id @default(cuid())
+  email          String
+  emailNormalized String
+  target         InvitationTarget
+  organizationId String?
+  companyId      String?
+  orgRole        OrgRole?
+  companyRole    CompanyRole?
+  tokenHash      String           @unique
+  status         InvitationStatus @default(PENDING)
+  expiresAt      DateTime
+  acceptedAt     DateTime?
+  revokedAt      DateTime?
+  invitedByUserId String
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  organization   Organization?    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  company        Company?         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  invitedBy      User             @relation("InvitationSender", fields: [invitedByUserId], references: [id], onDelete: Cascade)
+
+  @@index([emailNormalized, status])
+  @@index([companyId, status])
+  @@index([organizationId, status])
+}
+
+model ClientTag {
+  id             String       @id @default(cuid())
+  organizationId String
+  name           String
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  companies      CompanyTag[]
+
+  @@unique([organizationId, name])
+}
+
+model CompanyTag {
+  id        String    @id @default(cuid())
+  companyId String
+  tagId     String
+  company   Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  tag       ClientTag @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, tagId])
+}
+
+model ClientNote {
+  id        String   @id @default(cuid())
+  companyId String
+  authorId  String
+  body      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  author    User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, createdAt])
+}
+
+model Notification {
+  id             String           @id @default(cuid())
+  userId         String
+  organizationId String?
+  companyId      String?
+  kind           NotificationKind @default(GENERAL)
+  title          String
+  body           String
+  href           String?
+  readAt         DateTime?
+  createdAt      DateTime         @default(now())
+  user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization   Organization?    @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  company        Company?         @relation(fields: [companyId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([userId, readAt])
+}
+
+model ActivityEvent {
+  id             String        @id @default(cuid())
+  organizationId String?
+  companyId      String?
+  actorUserId    String?
+  summary        String
+  action         String
+  entityType     String?
+  entityId       String?
+  createdAt      DateTime      @default(now())
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  company        Company?      @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  actor          User?         @relation("ActivityActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, createdAt])
+  @@index([companyId, createdAt])
+}
+
+model AuditLog {
+  id             String        @id @default(cuid())
+  organizationId String?
+  companyId      String?
+  actorUserId    String?
+  action         String
+  entityType     String?
+  entityId       String?
+  correlationId  String?
+  reason         String?
+  metadata       Json?
+  ipAddress      String?
+  userAgent      String?
+  createdAt      DateTime      @default(now())
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  company        Company?      @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  actor          User?         @relation("AuditActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, createdAt])
+  @@index([companyId, createdAt])
+  @@index([actorUserId, createdAt])
+  @@index([action, createdAt])
+  @@index([correlationId])
+}
+
+/// Replay protection for create / approve / invitation / payroll transitions.
+model IdempotencyRecord {
+  id             String   @id @default(cuid())
+  keyHash        String   @unique
+  userId         String
+  scope          String
+  companyId      String?
+  responseStatus Int
+  responseBody   Json
+  expiresAt      DateTime
+  createdAt      DateTime @default(now())
+
+  @@index([userId, scope, createdAt])
+  @@index([expiresAt])
+}
+
+model DevEmailMessage {
+  id        String   @id @default(cuid())
+  toEmail   String
+  subject   String
+  bodyText  String
+  actionUrl String?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+enum EmployeeStatus {
+  DRAFT
+  ONBOARDING
+  ACTIVE
+  LEAVE
+  SEASONAL
+  INACTIVE
+  TERMINATED
+}
+
+enum EmploymentType {
+  FULL_TIME
+  PART_TIME
+  CASUAL
+  SEASONAL
+  CONTRACT
+}
+
+enum PayType {
+  HOURLY
+  SALARY
+  PER_MILE
+  PIECEWORK
+  COMMISSION
+  MIXED
+}
+
+enum PayRunKind {
+  REGULAR
+  OFF_CYCLE
+  TERMINATION
+  VACATION_PAYOUT
+  RETROACTIVE
+  BONUS
+}
+
+enum NotificationKind {
+  PAYROLL_DUE
+  CRA_REMITTANCE_DUE
+  INVITATION_ACCEPTED
+  PAYROLL_FAILED
+  MISSING_BANKING
+  GENERAL
+}
+
+enum PayPeriodStatus {
+  OPEN
+  CLOSED
+}
+
+enum PayRunStatus {
+  DRAFT
+  HOURS_ENTRY
+  REVIEW
+  PREVIEW
+  APPROVED
+  PROCESSING
+  FINALIZED
+  PAID
+  VOID
+}
+
+model Employee {
+  id                       String         @id @default(cuid())
+  companyId                String
+  employeeNumber           String
+  firstName                String
+  lastName                 String
+  preferredName            String?
+  email                    String?
+  phone                    String?
+  dateOfBirth              DateTime?
+  sinCiphertext            String?
+  sinLast3                 String?
+  sinHash                  String?
+  addressLine1             String?
+  addressLine2             String?
+  city                     String?
+  provinceCode             String?
+  postalCode               String?
+  status                   EmployeeStatus @default(DRAFT)
+  isDraft                  Boolean        @default(true)
+  wizardStep               Int            @default(1)
+  positionTitle            String?
+  department               String?
+  workLocation             String?
+  managerName              String?
+  employmentType           EmploymentType @default(FULL_TIME)
+  payType                  PayType        @default(HOURLY)
+  hourlyRate               Decimal?       @db.Decimal(12, 4)
+  defaultRegularHours      Decimal?       @db.Decimal(8, 2)
+  overtimeEligible         Boolean        @default(true)
+  overtimeMultiplier       Decimal?       @db.Decimal(6, 3)
+  salaryAmount             Decimal?       @db.Decimal(12, 2)
+  perMileRate              Decimal?       @db.Decimal(12, 4)
+  pieceRate                Decimal?       @db.Decimal(12, 4)
+  pieceUnitLabel           String?
+  commissionRate           Decimal?       @db.Decimal(8, 4)
+  commissionDescription    String?
+  basePayAmount            Decimal?       @db.Decimal(12, 2)
+  payFrequency             String?
+  paymentMethod            String?
+  payrollGroup             String?
+  payrollActive            Boolean        @default(true)
+  hireDate                 DateTime?
+  originalHireDate         DateTime?
+  rehireDate               DateTime?
+  terminationDate          DateTime?
+  lastPayrollDate          DateTime?
+  emergencyContactName     String?
+  emergencyContactPhone    String?
+  emergencyContactRelation String?
+  vacationPercent          Decimal?       @db.Decimal(6, 3)
+  vacationPayMethod        String?
+  vacationOpeningBalance   Decimal?       @db.Decimal(10, 2)
+  vacationAccrualBasis     String?
+  vacationAnniversaryDate  DateTime?
+  vacationCarryForward     Boolean        @default(false)
+  archivedAt               DateTime?
+  createdAt                DateTime       @default(now())
+  updatedAt                DateTime       @updatedAt
+  company                  Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employments              Employment[]
+  earningComponents        EmployeeEarningComponent[]
+  banking                  EmployeeBanking?
+  taxProfile               EmployeeTaxProfile?
+  documents                EmployeeDocument[]
+  notes                    EmployeeNote[]
+  payrollItems             PayrollItem[]
+  payStatements            PayStatement[]
+  vacationBalances         VacationBalance[]
+  ytdTotals                YearToDateTotal[]
+  sensitiveAccessLogs      SensitiveFieldAccessLog[]
+
+  @@unique([companyId, employeeNumber])
+  @@index([companyId, status])
+  @@index([companyId, isDraft])
+}
+
+model EmployeeEarningComponent {
+  id          String   @id @default(cuid())
+  employeeId  String
+  payType     PayType
+  label       String?
+  rate        Decimal? @db.Decimal(12, 4)
+  amount      Decimal? @db.Decimal(12, 2)
+  unitLabel   String?
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  employee    Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([employeeId])
+}
+
+model EmployeeNote {
+  id         String   @id @default(cuid())
+  employeeId String
+  authorId   String?
+  body       String
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([employeeId, createdAt])
+}
+
+model SensitiveFieldAccessLog {
+  id         String   @id @default(cuid())
+  employeeId String?
+  companyId  String?
+  actorUserId String?
+  field      String
+  action     String
+  createdAt  DateTime @default(now())
+  employee   Employee? @relation(fields: [employeeId], references: [id], onDelete: SetNull)
+
+  @@index([employeeId, createdAt])
+  @@index([actorUserId, createdAt])
+}
+
+model Employment {
+  id             String         @id @default(cuid())
+  employeeId     String
+  effectiveFrom  DateTime
+  effectiveTo    DateTime?
+  positionTitle  String?
+  employmentType EmploymentType
+  payType        PayType
+  hourlyRate     Decimal?       @db.Decimal(12, 4)
+  salaryAmount   Decimal?       @db.Decimal(12, 2)
+  provinceCode   String?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  employee       Employee       @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([employeeId, effectiveFrom])
+}
+
+model EmployeeBanking {
+  id                  String   @id @default(cuid())
+  employeeId          String   @unique
+  paymentMethod       String?
+  institutionNumber   String?
+  transitNumber       String?
+  accountNumberMasked String?
+  accountCiphertext   String?
+  accountType         String?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+  employee            Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+}
+
+model EmployeeTaxProfile {
+  id                      String   @id @default(cuid())
+  employeeId              String   @unique
+  sinMasked               String?
+  residenceProvinceCode   String?
+  employmentProvinceCode  String?
+  federalTD1ClaimCents    Int?
+  provincialTD1ClaimCents Int?
+  cppExempt               Boolean  @default(false)
+  eiExempt                Boolean  @default(false)
+  incomeTaxExempt         Boolean  @default(false)
+  otherElectionsJson      Json?
+  federalTD1Json          Json?
+  provincialTD1Json       Json?
+  taxProvinceCode         String?
+  taxYear                 Int?
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+  employee                Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+}
+
+model EmployeeDocument {
+  id           String   @id @default(cuid())
+  employeeId   String
+  title        String
+  category     String   @default("GENERAL")
+  storagePath  String?
+  notes        String?
+  uploadedAt   DateTime @default(now())
+  createdAt    DateTime @default(now())
+  employee     Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([employeeId, uploadedAt])
+}
+
+model PayPeriod {
+  id        String          @id @default(cuid())
+  companyId String
+  label     String
+  startDate DateTime
+  endDate   DateTime
+  payDate   DateTime
+  status    PayPeriodStatus @default(OPEN)
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+  company   Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  payRuns   PayRun[]
+
+  @@index([companyId, startDate])
+}
+
+model PayRun {
+  id                 String       @id @default(cuid())
+  companyId          String
+  payPeriodId        String
+  /// Permanent human identifier, e.g. PR-2026-000001 (not the pay period label).
+  payrollNumber      String?
+  status             PayRunStatus @default(DRAFT)
+  kind               PayRunKind   @default(REGULAR)
+  taxYear            Int?
+  employeeCount      Int          @default(0)
+  totalGross         Decimal?     @db.Decimal(14, 2)
+  totalNet           Decimal?     @db.Decimal(14, 2)
+  mockNetFactor      Decimal?     @db.Decimal(6, 4)
+  /// Optimistic concurrency token for enter-pay / approve races.
+  version            Int          @default(1)
+  validatedAt        DateTime?
+  previewedAt        DateTime?
+  approvedAt         DateTime?
+  completedAt        DateTime?
+  approvedByUserId   String?
+  /// Immutable approval-time snapshot (JSON). Never mutated after completion.
+  snapshotJson       Json?
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+  paidAt             DateTime?
+  company            Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  payPeriod          PayPeriod    @relation(fields: [payPeriodId], references: [id], onDelete: Cascade)
+  items              PayrollItem[]
+  statements         PayStatement[]
+  history            PayrollHistory[]
+  adjustments        PayrollAdjustment[]
+
+  @@unique([companyId, payrollNumber])
+  @@index([companyId, status])
+  @@index([payPeriodId])
+}
+
+model PayrollItem {
+  id               String   @id @default(cuid())
+  payRunId         String
+  employeeId       String
+  payType          PayType?
+  hourlyRate       Decimal? @db.Decimal(12, 4)
+  salaryAmount     Decimal? @db.Decimal(12, 2)
+  pieceRate        Decimal? @db.Decimal(12, 4)
+  pieceUnits       Decimal  @default(0) @db.Decimal(12, 2)
+  miles            Decimal  @default(0) @db.Decimal(12, 2)
+  regularHours     Decimal  @default(0) @db.Decimal(10, 2)
+  salaryPeriodAmount Decimal? @db.Decimal(12, 2)
+  expenseReimbursement Decimal @default(0) @db.Decimal(12, 2)
+  otherIncome      Decimal  @default(0) @db.Decimal(12, 2)
+  deductionAmount  Decimal  @default(0) @db.Decimal(12, 2)
+  benefitAmount    Decimal  @default(0) @db.Decimal(12, 2)
+  overtimeHours    Decimal  @default(0) @db.Decimal(10, 2)
+  vacationHours    Decimal  @default(0) @db.Decimal(10, 2)
+  statHolidayHours Decimal  @default(0) @db.Decimal(10, 2)
+  sickHours        Decimal  @default(0) @db.Decimal(10, 2)
+  bonusAmount      Decimal  @default(0) @db.Decimal(12, 2)
+  commissionAmount Decimal  @default(0) @db.Decimal(12, 2)
+  vacationPayout   Decimal  @default(0) @db.Decimal(12, 2)
+  grossPreview     Decimal? @db.Decimal(14, 2)
+  netPreview       Decimal? @db.Decimal(14, 2)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  payRun           PayRun   @relation(fields: [payRunId], references: [id], onDelete: Cascade)
+  employee         Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@unique([payRunId, employeeId])
+  @@index([employeeId])
+}
+
+model PayrollAdjustment {
+  id          String   @id @default(cuid())
+  payRunId    String
+  employeeId  String?
+  kind        String
+  description String
+  amount      Decimal  @db.Decimal(14, 2)
+  taxYear     Int?
+  createdAt   DateTime @default(now())
+  payRun      PayRun   @relation(fields: [payRunId], references: [id], onDelete: Cascade)
+
+  @@index([payRunId])
+}
+
+model PayStatement {
+  id         String   @id @default(cuid())
+  payRunId   String
+  employeeId String
+  grossPay   Decimal? @db.Decimal(14, 2)
+  netPay     Decimal? @db.Decimal(14, 2)
+  issuedAt   DateTime?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  payRun     PayRun   @relation(fields: [payRunId], references: [id], onDelete: Cascade)
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@unique([payRunId, employeeId])
+}
+
+model PayrollHistory {
+  id        String   @id @default(cuid())
+  payRunId  String
+  summary   String
+  action    String
+  createdAt DateTime @default(now())
+  payRun    PayRun   @relation(fields: [payRunId], references: [id], onDelete: Cascade)
+
+  @@index([payRunId, createdAt])
+}
+
+model CraFiling {
+  id          String    @id @default(cuid())
+  companyId   String
+  filingType  String
+  periodLabel String
+  dueDate     DateTime?
+  status      String    @default("NOT_STARTED")
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  company     Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, dueDate])
+}
+
+model VacationBalance {
+  id           String   @id @default(cuid())
+  employeeId   String
+  calendarYear Int
+  accruedHours Decimal  @default(0) @db.Decimal(10, 2)
+  usedHours    Decimal  @default(0) @db.Decimal(10, 2)
+  updatedAt    DateTime @updatedAt
+  employee     Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@unique([employeeId, calendarYear])
+}
+
+model YearToDateTotal {
+  id           String   @id @default(cuid())
+  employeeId   String
+  calendarYear Int
+  provinceCode String?
+  grossPay     Decimal  @default(0) @db.Decimal(14, 2)
+  cpp          Decimal  @default(0) @db.Decimal(14, 2)
+  ei           Decimal  @default(0) @db.Decimal(14, 2)
+  federalTax   Decimal  @default(0) @db.Decimal(14, 2)
+  provincialTax Decimal @default(0) @db.Decimal(14, 2)
+  netPay       Decimal  @default(0) @db.Decimal(14, 2)
+  updatedAt    DateTime @updatedAt
+  employee     Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@unique([employeeId, calendarYear])
+}
+
+model TaxYearConfig {
+  id          String   @id @default(cuid())
+  taxYear     Int      @unique
+  label       String
+  effectiveFrom DateTime
+  effectiveTo   DateTime?
+  notes       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}

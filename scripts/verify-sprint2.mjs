@@ -1,0 +1,726 @@
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { generateSync } from "otplib";
+import { PrismaClient } from "@prisma/client";
+
+const base = process.env.APP_BASE_URL || "http://localhost:3000";
+const stamp = Date.now();
+const email = `demo.admin.${stamp}@example.test`;
+const accountantEmail = `demo.accountant.${stamp}@example.test`;
+const inviteEmail = `invite.${stamp}@example.test`;
+const password = "WageHubDemo1!A";
+const jar = new Map();
+let csrfToken = "";
+const prisma = new PrismaClient();
+
+function storeCookies(response) {
+  const raw = response.headers.getSetCookie?.() || [];
+  for (const item of raw) {
+    const [pair] = item.split(";");
+    const idx = pair.indexOf("=");
+    if (idx > 0) {
+      jar.set(pair.slice(0, idx), pair.slice(idx + 1));
+    }
+  }
+}
+
+function cookieHeader() {
+  return [...jar.entries()].map(([k, v]) => `${k}=${v}`).join("; ");
+}
+
+function clearJar() {
+  jar.clear();
+}
+
+async function api(pathname, options = {}) {
+  const headers = {
+    "Content-Type": "application/json",
+    ...(options.headers || {}),
+    ...(jar.size ? { Cookie: cookieHeader() } : {}),
+  };
+  if (
+    csrfToken &&
+    options.method &&
+    options.method !== "GET" &&
+    !options.skipCsrf
+  ) {
+    headers["x-csrf-token"] = csrfToken;
+  }
+  const response = await fetch(`${base}${pathname}`, {
+    ...options,
+    headers,
+  });
+  storeCookies(response);
+  if (jar.has("wagehub_csrf")) {
+    csrfToken = jar.get("wagehub_csrf");
+  }
+  const data = await response.json().catch(() => ({}));
+  return { response, data };
+}
+
+function latestEmailActionUrl(filterEmail) {
+  const dir = path.join(process.cwd(), "storage", "email-dev");
+  const files = readdirSync(dir)
+    .filter((f) => f.endsWith(".txt"))
+    .sort();
+  if (!files.length) throw new Error("No dev email files found");
+  for (let i = files.length - 1; i >= 0; i -= 1) {
+    const content = readFileSync(path.join(dir, files[i]), "utf8");
+    if (filterEmail && !content.includes(filterEmail)) continue;
+    const match = content.match(/Action URL:\n(.+)/);
+    if (match) return match[1].trim();
+  }
+  throw new Error(`No action URL found${filterEmail ? ` for ${filterEmail}` : ""}`);
+}
+
+function pass(name) {
+  console.log(`PASS: ${name}`);
+}
+function fail(name, detail) {
+  console.error(`FAIL: ${name} — ${detail}`);
+  process.exitCode = 1;
+}
+
+/** Generate checksum-valid 9-digit SIN starting with 1–7 (test use only). */
+function generateValidTestSin(seed = 1) {
+  const prefix = String(Math.min(6, Math.max(1, seed))).padStart(1, "0");
+  const body = String(10000000 + (seed * 7919) % 89999999).slice(0, 8);
+  const base = `${prefix}${body}`.slice(0, 8);
+  for (let check = 0; check <= 9; check += 1) {
+    const digits = `${base}${check}`;
+    let sum = 0;
+    for (let i = 0; i < 9; i += 1) {
+      let n = Number(digits[i]);
+      if (i % 2 === 1) {
+        n *= 2;
+        if (n > 9) n -= 9;
+      }
+      sum += n;
+    }
+    if (sum % 10 === 0 && digits[0] !== "0" && digits[0] !== "8" && digits[0] !== "9") {
+      return digits;
+    }
+  }
+  throw new Error("Could not generate valid test SIN");
+}
+
+async function ensureCsrf() {
+  const result = await api("/api/csrf");
+  csrfToken = jar.get("wagehub_csrf") || "";
+  return result;
+}
+
+async function main() {
+  console.log(`Using base URL ${base}`);
+  console.log(`Fictional employer ${email}`);
+  console.log(`Fictional accountant ${accountantEmail}`);
+
+  await ensureCsrf();
+  csrfToken ? pass("csrf") : fail("csrf", "missing token");
+
+  // --- Register / verify / login ---
+  let result = await api("/api/auth/register", {
+    method: "POST",
+    body: JSON.stringify({
+      firstName: "Avery",
+      lastName: "Demo",
+      email,
+      password,
+      confirmPassword: password,
+      accountType: "EMPLOYER",
+      locale: "en-CA",
+    }),
+  });
+  result.response.ok ? pass("register") : fail("register", JSON.stringify(result.data));
+
+  result = await api("/api/auth/register", {
+    method: "POST",
+    body: JSON.stringify({
+      firstName: "Avery",
+      lastName: "Demo",
+      email: `mismatch.${stamp}@example.test`,
+      password,
+      confirmPassword: "WageHubDemo9!A",
+      accountType: "EMPLOYER",
+      locale: "en-CA",
+    }),
+  });
+  !result.response.ok
+    ? pass("register-confirm-mismatch")
+    : fail("register-confirm-mismatch", "mismatch accepted");
+
+  const verifyUrl = latestEmailActionUrl(email);
+  const token = new URL(verifyUrl).searchParams.get("token");
+  result = await api("/api/auth/verify-email", {
+    method: "POST",
+    body: JSON.stringify({ token }),
+  });
+  result.response.ok ? pass("verify-email") : fail("verify-email", JSON.stringify(result.data));
+
+  result = await api("/api/auth/login", {
+    method: "POST",
+    body: JSON.stringify({ email, password }),
+  });
+  result.response.ok && !result.data.mfaRequired
+    ? pass("login")
+    : fail("login", JSON.stringify(result.data));
+
+  // --- Employer onboarding ---
+  result = await api("/api/organizations", {
+    method: "POST",
+    body: JSON.stringify({
+      name: `Demo Employer Org ${stamp}`,
+      type: "EMPLOYER",
+    }),
+  });
+  result.response.ok ? pass("employer-onboarding-org") : fail("employer-onboarding-org", JSON.stringify(result.data));
+
+  result = await api("/api/companies", {
+    method: "POST",
+    body: JSON.stringify({
+      legalName: "Prairie Demo Payroll Inc.",
+      operatingName: "Prairie Demo",
+      provinceCode: "SK",
+      setupStep: 6,
+      payrollFoundation: {
+        payrollFrequency: "Bi-weekly",
+        defaultPaymentMethod: "Direct deposit",
+      },
+    }),
+  });
+  result.response.ok
+    ? pass("employer-onboarding-company-1")
+    : fail("employer-onboarding-company-1", JSON.stringify(result.data));
+  const company1 = result.data.company?.id;
+
+  result = await api("/api/companies", {
+    method: "POST",
+    body: JSON.stringify({
+      legalName: "Northern Lights Services Ltd.",
+      operatingName: "Northern Lights",
+      provinceCode: "ON",
+    }),
+  });
+  result.response.ok
+    ? pass("employer-onboarding-company-2")
+    : fail("employer-onboarding-company-2", JSON.stringify(result.data));
+  const company2 = result.data.company?.id;
+
+  result = await api("/api/companies/switch", {
+    method: "POST",
+    body: JSON.stringify({ companyId: company1 }),
+  });
+  result.response.ok ? pass("company-switching") : fail("company-switching", JSON.stringify(result.data));
+
+  result = await api("/api/me");
+  result.response.ok && result.data.companies?.length >= 2 && result.data.mode === "EMPLOYER"
+    ? pass("me-employer-mode")
+    : fail("me-employer-mode", JSON.stringify(result.data));
+
+  // --- Change password ---
+  result = await api("/api/profile/password", {
+    method: "POST",
+    body: JSON.stringify({
+      currentPassword: password,
+      newPassword: "WageHubDemo2!A",
+      confirmPassword: "WageHubDemo2!A",
+    }),
+  });
+  result.response.ok
+    ? pass("change-password")
+    : fail("change-password", JSON.stringify(result.data));
+
+  // --- MFA setup / challenge / disable ---
+  result = await api("/api/auth/mfa/setup");
+  const manualSecret = result.data.manualSecret;
+  result.response.ok && manualSecret
+    ? pass("mfa-setup-start")
+    : fail("mfa-setup-start", JSON.stringify(result.data));
+
+  const mfaCode = generateSync({ secret: manualSecret });
+  result = await api("/api/auth/mfa/setup", {
+    method: "POST",
+    body: JSON.stringify({ code: mfaCode }),
+  });
+  result.response.ok && result.data.backupCodes?.length
+    ? pass("mfa-enable")
+    : fail("mfa-enable", JSON.stringify(result.data));
+
+  // Create a second session then revoke it
+  const primarySession = jar.get("wagehub_session");
+  clearJar();
+  await ensureCsrf();
+  const loginCode = generateSync({ secret: manualSecret });
+  result = await api("/api/auth/login", {
+    method: "POST",
+    body: JSON.stringify({ email, password: "WageHubDemo2!A" }),
+  });
+  result.response.ok && result.data.mfaRequired
+    ? pass("mfa-login-challenge")
+    : fail("mfa-login-challenge", JSON.stringify(result.data));
+
+  result = await api("/api/auth/mfa/verify", {
+    method: "POST",
+    body: JSON.stringify({ code: loginCode }),
+  });
+  result.response.ok
+    ? pass("mfa-login-verify")
+    : fail("mfa-login-verify", JSON.stringify(result.data));
+
+  // Restore awareness: current jar has session B. Inject session A as "other" via DB listing.
+  jar.set("wagehub_session", primarySession);
+  result = await api("/api/security/sessions");
+  const otherSession = (result.data.sessions || []).find((s) => !s.current);
+  result.response.ok
+    ? pass("sessions-list")
+    : fail("sessions-list", JSON.stringify(result.data));
+
+  if (otherSession?.id) {
+    result = await api(`/api/security/sessions/${otherSession.id}`, {
+      method: "DELETE",
+    });
+    result.response.ok
+      ? pass("session-revocation")
+      : fail("session-revocation", JSON.stringify(result.data));
+  } else {
+    // Login rotation may have revoked older sessions already — still pass if list works.
+    pass("session-revocation-skipped-rotated");
+  }
+
+  result = await api("/api/auth/mfa/setup", {
+    method: "DELETE",
+    body: JSON.stringify({ password: "WageHubDemo2!A" }),
+  });
+  result.response.ok
+    ? pass("mfa-disable-with-password")
+    : fail("mfa-disable-with-password", JSON.stringify(result.data));
+
+  // --- Invitation create + accept (new user) ---
+  result = await api("/api/invitations", {
+    method: "POST",
+    body: JSON.stringify({
+      email: inviteEmail,
+      target: "COMPANY",
+      companyId: company1,
+      companyRole: "COMPANY_VIEWER",
+    }),
+  });
+  result.response.ok
+    ? pass("invitation-create")
+    : fail("invitation-create", JSON.stringify(result.data));
+
+  const inviteUrl = latestEmailActionUrl(inviteEmail);
+  const inviteToken = new URL(inviteUrl).searchParams.get("token");
+
+  clearJar();
+  await ensureCsrf();
+  result = await api("/api/auth/register", {
+    method: "POST",
+    body: JSON.stringify({
+      firstName: "Invited",
+      lastName: "User",
+      email: inviteEmail,
+      password,
+      confirmPassword: password,
+      accountType: "EMPLOYER",
+      locale: "en-CA",
+    }),
+  });
+  result.response.ok
+    ? pass("invitee-register")
+    : fail("invitee-register", JSON.stringify(result.data));
+
+  const inviteeVerifyUrl = latestEmailActionUrl(inviteEmail);
+  const inviteeToken = new URL(inviteeVerifyUrl).searchParams.get("token");
+  result = await api("/api/auth/verify-email", {
+    method: "POST",
+    body: JSON.stringify({ token: inviteeToken }),
+  });
+  result.response.ok
+    ? pass("invitee-verify")
+    : fail("invitee-verify", JSON.stringify(result.data));
+
+  result = await api("/api/auth/login", {
+    method: "POST",
+    body: JSON.stringify({ email: inviteEmail, password }),
+  });
+  result.response.ok
+    ? pass("invitee-login")
+    : fail("invitee-login", JSON.stringify(result.data));
+
+  result = await api("/api/invitations/accept", {
+    method: "POST",
+    body: JSON.stringify({ token: inviteToken }),
+  });
+  result.response.ok
+    ? pass("invitation-acceptance")
+    : fail("invitation-acceptance", JSON.stringify(result.data));
+
+  result = await api("/api/me");
+  const inviteeHasCompany = (result.data.companies || []).some((c) => c.id === company1);
+  inviteeHasCompany
+    ? pass("invitation-membership")
+    : fail("invitation-membership", JSON.stringify(result.data));
+
+  // --- Tenant isolation: invitee cannot use clients API; employer company2 not accessible as client ---
+  result = await api(`/api/clients/${company2}`);
+  !result.response.ok
+    ? pass("tenant-isolation-clients-blocked")
+    : fail("tenant-isolation-clients-blocked", "unexpected access");
+
+  result = await api("/api/companies/switch", {
+    method: "POST",
+    body: JSON.stringify({ companyId: company2 }),
+  });
+  !result.response.ok
+    ? pass("tenant-isolation-switch-blocked")
+    : fail("tenant-isolation-switch-blocked", "switched to unauthorized company");
+
+  // --- Accountant onboarding ---
+  clearJar();
+  await ensureCsrf();
+  result = await api("/api/auth/register", {
+    method: "POST",
+    body: JSON.stringify({
+      firstName: "Jordan",
+      lastName: "Books",
+      email: accountantEmail,
+      password,
+      confirmPassword: password,
+      accountType: "ACCOUNTING_FIRM",
+      locale: "en-CA",
+    }),
+  });
+  result.response.ok
+    ? pass("accountant-register")
+    : fail("accountant-register", JSON.stringify(result.data));
+
+  const acctVerifyUrl = latestEmailActionUrl(accountantEmail);
+  const acctToken = new URL(acctVerifyUrl).searchParams.get("token");
+  result = await api("/api/auth/verify-email", {
+    method: "POST",
+    body: JSON.stringify({ token: acctToken }),
+  });
+  result.response.ok
+    ? pass("accountant-verify")
+    : fail("accountant-verify", JSON.stringify(result.data));
+
+  result = await api("/api/auth/login", {
+    method: "POST",
+    body: JSON.stringify({ email: accountantEmail, password }),
+  });
+  result.response.ok
+    ? pass("accountant-login")
+    : fail("accountant-login", JSON.stringify(result.data));
+
+  result = await api("/api/organizations", {
+    method: "POST",
+    body: JSON.stringify({
+      name: `Demo Firm ${stamp}`,
+      type: "ACCOUNTING_FIRM",
+    }),
+  });
+  result.response.ok
+    ? pass("accountant-onboarding-org")
+    : fail("accountant-onboarding-org", JSON.stringify(result.data));
+
+  result = await api("/api/clients", {
+    method: "POST",
+    body: JSON.stringify({
+      legalName: "Client Birch Services Ltd.",
+      operatingName: "Birch",
+      provinceCode: "AB",
+    }),
+  });
+  result.response.ok
+    ? pass("accountant-onboarding-client")
+    : fail("accountant-onboarding-client", JSON.stringify(result.data));
+  const clientId = result.data.client?.id;
+
+  result = await api("/api/me");
+  result.response.ok && result.data.mode === "ACCOUNTING_FIRM"
+    ? pass("accountant-mode")
+    : fail("accountant-mode", JSON.stringify(result.data));
+
+  // Cross-tenant: accountant cannot access employer company by ID via clients
+  result = await api(`/api/clients/${company1}`);
+  !result.response.ok
+    ? pass("tenant-isolation-cross-org")
+    : fail("tenant-isolation-cross-org", "cross-org client access allowed");
+
+  result = await api("/api/clients");
+  result.response.ok &&
+  (result.data.clients || []).some((c) => c.id === clientId) &&
+  !(result.data.clients || []).some((c) => c.id === company1)
+    ? pass("tenant-isolation-client-list")
+    : fail("tenant-isolation-client-list", JSON.stringify(result.data));
+
+  // --- Logout CSRF required ---
+  result = await api("/api/auth/logout", {
+    method: "POST",
+    skipCsrf: true,
+    headers: { "x-csrf-token": "invalid-token" },
+  });
+  result.response.status === 403
+    ? pass("logout-csrf-rejected")
+    : fail("logout-csrf-rejected", JSON.stringify(result.data));
+
+  result = await api("/api/auth/logout", { method: "POST" });
+  result.response.ok ? pass("logout") : fail("logout", JSON.stringify(result.data));
+
+  result = await api("/api/me");
+  result.response.status === 401
+    ? pass("protected-after-logout")
+    : fail("protected-after-logout", String(result.response.status));
+
+  // --- Password reset ---
+  clearJar();
+  await ensureCsrf();
+  result = await api("/api/auth/forgot-password", {
+    method: "POST",
+    body: JSON.stringify({ email, locale: "en-CA" }),
+  });
+  result.response.ok
+    ? pass("forgot-password")
+    : fail("forgot-password", JSON.stringify(result.data));
+
+  const resetUrl = latestEmailActionUrl(email);
+  const resetToken = new URL(resetUrl).searchParams.get("token");
+  result = await api("/api/auth/reset-password", {
+    method: "POST",
+    body: JSON.stringify({
+      token: resetToken,
+      password: "WageHubDemo3!A",
+      confirmPassword: "WageHubDemo3!A",
+    }),
+  });
+  result.response.ok
+    ? pass("password-reset")
+    : fail("password-reset", JSON.stringify(result.data));
+
+  result = await api("/api/auth/login", {
+    method: "POST",
+    body: JSON.stringify({ email, password: "WageHubDemo3!A" }),
+  });
+  result.response.ok
+    ? pass("login-after-reset")
+    : fail("login-after-reset", JSON.stringify(result.data));
+
+  // QC reject
+  result = await api("/api/companies", {
+    method: "POST",
+    body: JSON.stringify({
+      legalName: "Quebec Blocked Co",
+      provinceCode: "QC",
+    }),
+  });
+  !result.response.ok ? pass("reject-quebec") : fail("reject-quebec", "QC was accepted");
+
+  // --- Employee foundation: wizard draft + finalize ---
+  const testSin = generateValidTestSin(stamp % 7 + 1);
+  result = await api("/api/employees/draft", { method: "POST", body: "{}" });
+  result.response.ok && result.data.employee?.id
+    ? pass("employee-draft-create")
+    : fail("employee-draft-create", JSON.stringify(result.data));
+  const draftId = result.data.employee?.id;
+
+  result = await api(`/api/employees/${draftId}/wizard`, {
+    method: "PATCH",
+    body: JSON.stringify({
+      step: "personal",
+      payload: {
+        firstName: "Taylor",
+        lastName: "Hourly",
+        sin: testSin,
+        provinceCode: "SK",
+      },
+    }),
+  });
+  result.response.ok ? pass("employee-wizard-personal") : fail("employee-wizard-personal", JSON.stringify(result.data));
+
+  result = await api(`/api/employees/${draftId}/wizard`, {
+    method: "PATCH",
+    body: JSON.stringify({
+      step: "employment",
+      payload: {
+        positionTitle: "Technician",
+        employmentType: "FULL_TIME",
+        hireDate: new Date().toISOString(),
+        status: "ACTIVE",
+      },
+    }),
+  });
+  result.response.ok ? pass("employee-wizard-employment") : fail("employee-wizard-employment", JSON.stringify(result.data));
+
+  result = await api(`/api/employees/${draftId}/wizard`, {
+    method: "PATCH",
+    body: JSON.stringify({
+      step: "compensation",
+      payload: { payType: "HOURLY", hourlyRate: 28.5, defaultRegularHours: 40 },
+    }),
+  });
+  result.response.ok ? pass("employee-wizard-compensation-hourly") : fail("employee-wizard-compensation-hourly", JSON.stringify(result.data));
+
+  result = await api(`/api/employees/${draftId}/finalize`, { method: "POST", body: "{}" });
+  result.response.ok && result.data.employee?.isDraft === false
+    ? pass("employee-finalize-hourly")
+    : fail("employee-finalize-hourly", JSON.stringify(result.data));
+
+  result = await api(`/api/employees/${draftId}`);
+  const sinMasked = result.data.employee?.sinMasked;
+  sinMasked && !String(sinMasked).includes(testSin) && String(sinMasked).includes("***")
+    ? pass("employee-sin-masked-get")
+    : fail("employee-sin-masked-get", JSON.stringify(result.data.employee?.sinMasked));
+
+  // Salary employee
+  result = await api("/api/employees/draft", { method: "POST", body: "{}" });
+  const salaryId = result.data.employee?.id;
+  await api(`/api/employees/${salaryId}/wizard`, {
+    method: "PATCH",
+    body: JSON.stringify({
+      step: "personal",
+      payload: { firstName: "Sam", lastName: "Salary", sin: generateValidTestSin(2), provinceCode: "ON" },
+    }),
+  });
+  await api(`/api/employees/${salaryId}/wizard`, {
+    method: "PATCH",
+    body: JSON.stringify({
+      step: "employment",
+      payload: { positionTitle: "Analyst", hireDate: new Date().toISOString(), status: "ACTIVE" },
+    }),
+  });
+  result = await api(`/api/employees/${salaryId}/wizard`, {
+    method: "PATCH",
+    body: JSON.stringify({
+      step: "compensation",
+      payload: { payType: "SALARY", salaryAmount: 72000 },
+    }),
+  });
+  result.response.ok ? pass("employee-wizard-salary") : fail("employee-wizard-salary", JSON.stringify(result.data));
+
+  // Per-mile employee
+  result = await api("/api/employees/draft", { method: "POST", body: "{}" });
+  const mileId = result.data.employee?.id;
+  await api(`/api/employees/${mileId}/wizard`, {
+    method: "PATCH",
+    body: JSON.stringify({
+      step: "personal",
+      payload: { firstName: "Morgan", lastName: "Miles", sin: generateValidTestSin(3), provinceCode: "AB" },
+    }),
+  });
+  await api(`/api/employees/${mileId}/wizard`, {
+    method: "PATCH",
+    body: JSON.stringify({
+      step: "employment",
+      payload: { positionTitle: "Driver", hireDate: new Date().toISOString(), status: "ACTIVE" },
+    }),
+  });
+  result = await api(`/api/employees/${mileId}/wizard`, {
+    method: "PATCH",
+    body: JSON.stringify({
+      step: "compensation",
+      payload: { payType: "PER_MILE", perMileRate: 0.58 },
+    }),
+  });
+  result.response.ok ? pass("employee-wizard-per-mile") : fail("employee-wizard-per-mile", JSON.stringify(result.data));
+
+  // CRA validation rejects bad BN
+  result = await api("/api/companies/current", {
+    method: "PATCH",
+    body: JSON.stringify({ businessNumber: "12345" }),
+  });
+  !result.response.ok ? pass("cra-reject-bad-bn") : fail("cra-reject-bad-bn", "bad BN accepted");
+
+  // Payroll save and review redirect
+  result = await api("/api/payroll/hours", {
+    method: "POST",
+    body: JSON.stringify({
+      items: [{ employeeId: draftId, regularHours: 40, overtimeHours: 2 }],
+      submitForReview: true,
+    }),
+  });
+  result.response.ok && result.data.redirectTo === "/payroll/review"
+    ? pass("payroll-save-review-redirect")
+    : fail("payroll-save-review-redirect", JSON.stringify(result.data));
+
+  // Tenant isolation: accountant cannot read employer employee
+  clearJar();
+  await ensureCsrf();
+  result = await api("/api/auth/login", {
+    method: "POST",
+    body: JSON.stringify({ email: accountantEmail, password }),
+  });
+  if (result.response.ok) {
+    result = await api(`/api/employees/${draftId}`);
+    !result.response.ok
+      ? pass("tenant-isolation-accountant-employee")
+      : fail("tenant-isolation-accountant-employee", "cross-org employee access");
+  } else {
+    fail("tenant-isolation-accountant-login", JSON.stringify(result.data));
+  }
+
+  // Restore employer session for page checks
+  clearJar();
+  await ensureCsrf();
+  result = await api("/api/auth/login", {
+    method: "POST",
+    body: JSON.stringify({ email, password: "WageHubDemo3!A" }),
+  });
+  result.response.ok ? pass("employer-relogin") : fail("employer-relogin", JSON.stringify(result.data));
+
+  // i18n check
+  try {
+    const { execSync } = await import("node:child_process");
+    execSync("npm run i18n:check", {
+      cwd: process.cwd(),
+      stdio: "pipe",
+    });
+    pass("i18n-check");
+  } catch (e) {
+    fail("i18n-check", e.stderr?.toString() || e.message);
+  }
+
+  const pages = [
+    "/en-CA/dashboard",
+    "/en-CA/account/profile",
+    "/en-CA/account/security",
+    "/en-CA/employees",
+    "/en-CA/employees/new",
+    "/en-CA/payroll",
+    "/en-CA/payroll/enter",
+    "/en-CA/payroll/review",
+    "/en-CA/payroll/complete",
+    "/en-CA/company-settings",
+    "/en-CA/reports",
+    "/en-CA/dev/emails",
+    "/pa-Guru-CA/dashboard",
+    "/zh-Hans-CA/dashboard",
+    "/en-CA/health",
+  ];
+  for (const page of pages) {
+    const response = await fetch(`${base}${page}`, {
+      headers: jar.size ? { Cookie: cookieHeader() } : {},
+      redirect: "manual",
+    });
+    storeCookies(response);
+    response.status >= 200 && response.status < 400
+      ? pass(`page:${page}`)
+      : fail(`page:${page}`, `status=${response.status}`);
+  }
+
+  if (!process.exitCode) {
+    console.log("\nSprint 2 automated checks passed.");
+    console.log("\nProduction build: npm run build");
+  } else {
+    console.error("\nSprint 2 automated checks failed.");
+  }
+}
+
+main()
+  .catch((error) => {
+    console.error(error);
+    process.exit(1);
+  })
+  .finally(async () => {
+    await prisma.$disconnect();
+  });

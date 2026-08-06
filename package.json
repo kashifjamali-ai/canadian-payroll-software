@@ -1,0 +1,30 @@
+{
+  "name": "@wagehub/platform",
+  "private": true,
+  "version": "0.1.0",
+  "description": "WageHub - Canadian Payroll, HR and Workforce Management Platform",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace @wagehub/web",
+    "build": "npm run build --workspace @wagehub/web",
+    "i18n:check": "npm run check --workspace @wagehub/i18n",
+    "db:up": "docker compose up -d",
+    "db:down": "docker compose down",
+    "db:ps": "docker compose ps",
+    "db:logs": "docker compose logs -f postgres",
+    "db:reset": "docker compose down -v",
+    "prisma:generate": "npm run prisma:generate --workspace @wagehub/web",
+    "prisma:migrate": "npm run prisma:migrate --workspace @wagehub/web",
+    "test:sprint1": "node scripts/verify-sprint1.mjs",
+    "test:sprint2": "node scripts/verify-sprint2.mjs",
+    "test:foundation-ab": "node scripts/verify-foundation-ab.mjs",
+    "test:foundation-c": "node scripts/verify-foundation-c.mjs",
+    "cleanup:orphan-drafts": "node scripts/cleanup-orphan-drafts.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

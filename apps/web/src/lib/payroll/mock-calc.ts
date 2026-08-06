@@ -1,0 +1,77 @@
+/**
+ * Gross preview helpers for Sprint 2 — not statutory calculations.
+ * Sprint 3 replaces this with the production Canadian payroll engine.
+ */
+
+export function mockGrossPreview(input: {
+  payType?: string | null;
+  hourlyRate?: number | null;
+  salaryAmount?: number | null;
+  perMileRate?: number | null;
+  pieceRate?: number | null;
+  pieceUnits?: number;
+  miles?: number;
+  salaryPeriodAmount?: number | null;
+  regularHours?: number;
+  overtimeHours?: number;
+  vacationHours?: number;
+  statHolidayHours?: number;
+  sickHours?: number;
+  bonusAmount?: number;
+  commissionAmount?: number;
+  vacationPayout?: number;
+  expenseReimbursement?: number;
+  otherIncome?: number;
+  deductionAmount?: number;
+  benefitAmount?: number;
+  overtimeMultiplier?: number;
+}) {
+  const rate = Number(input.hourlyRate || 0);
+  const regular = Number(input.regularHours || 0);
+  const ot = Number(input.overtimeHours || 0);
+  const otMult = Number(input.overtimeMultiplier || 1.5);
+  const vacH = Number(input.vacationHours || 0);
+  const statH = Number(input.statHolidayHours || 0);
+  const sickH = Number(input.sickHours || 0);
+  const bonus = Number(input.bonusAmount || 0);
+  const commission = Number(input.commissionAmount || 0);
+  const vacation = Number(input.vacationPayout || 0);
+  const expense = Number(input.expenseReimbursement || 0);
+  const other = Number(input.otherIncome || 0);
+  const deduction = Number(input.deductionAmount || 0);
+  const benefit = Number(input.benefitAmount || 0);
+  const piece = Number(input.pieceRate || 0) * Number(input.pieceUnits || 0);
+  const mileEarnings = Number(input.perMileRate || 0) * Number(input.miles || 0);
+  const salarySlice =
+    input.salaryPeriodAmount != null
+      ? Number(input.salaryPeriodAmount)
+      : Number(input.salaryAmount || 0) / 26;
+
+  let earnings = 0;
+  const payType = input.payType ?? "HOURLY";
+
+  if (payType === "SALARY") {
+    earnings = salarySlice + rate * ot * otMult;
+  } else if (payType === "PER_MILE") {
+    earnings = mileEarnings + rate * regular;
+  } else if (payType === "PIECEWORK") {
+    earnings = piece;
+  } else if (payType === "COMMISSION") {
+    earnings = commission;
+  } else {
+    earnings =
+      rate * regular +
+      rate * ot * otMult +
+      rate * vacH +
+      rate * statH +
+      rate * sickH;
+  }
+
+  return round2(
+    earnings + bonus + commission + vacation + expense + other + benefit - deduction,
+  );
+}
+
+function round2(n: number) {
+  return Math.round((n + Number.EPSILON) * 100) / 100;
+}

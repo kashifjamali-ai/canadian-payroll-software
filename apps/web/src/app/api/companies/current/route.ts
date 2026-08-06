@@ -1,0 +1,177 @@
+import { z } from "zod";
+import { requireCsrf } from "@/lib/api-guard";
+import { jsonError, jsonOk } from "@/lib/api";
+import { getApiTenant, requirePermission } from "@/lib/api-tenant";
+import { recordActivity } from "@/lib/activity";
+import { requestMeta } from "@/lib/auth/session";
+import { maskIdentifier } from "@/lib/mask";
+import {
+  craValidationErrorMessage,
+  validateCompanyCraFields,
+} from "@/lib/company/cra-validation";
+import {
+  isPaymentMethod,
+  isPayrollFrequency,
+  isRemittanceFrequency,
+} from "@/lib/payroll-options";
+import { prisma } from "@/lib/prisma";
+
+const payrollFoundationSchema = z
+  .object({
+    payrollFrequency: z.string().trim().max(80).optional().nullable(),
+    defaultPaymentMethod: z.string().trim().max(80).optional().nullable(),
+    remittanceFrequency: z.string().trim().max(80).optional().nullable(),
+    defaultVacationTreatment: z.string().trim().max(80).optional().nullable(),
+    defaultHolidayJurisdiction: z.string().trim().max(80).optional().nullable(),
+    overtimePolicyPlaceholder: z.string().trim().max(200).optional().nullable(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.payrollFrequency && !isPayrollFrequency(data.payrollFrequency)) {
+      ctx.addIssue({ code: "custom", message: "Invalid payroll frequency.", path: ["payrollFrequency"] });
+    }
+    if (data.defaultPaymentMethod && !isPaymentMethod(data.defaultPaymentMethod)) {
+      ctx.addIssue({ code: "custom", message: "Invalid payment method.", path: ["defaultPaymentMethod"] });
+    }
+    if (data.remittanceFrequency && !isRemittanceFrequency(data.remittanceFrequency)) {
+      ctx.addIssue({ code: "custom", message: "Invalid remittance frequency.", path: ["remittanceFrequency"] });
+    }
+  });
+
+const patchSchema = z.object({
+  legalName: z.string().trim().min(2).max(200).optional(),
+  operatingName: z.string().trim().max(200).optional().nullable(),
+  businessNumber: z.string().trim().max(50).optional().nullable(),
+  craPayrollAccount: z.string().trim().max(50).optional().nullable(),
+  gstHstNumber: z.string().trim().max(50).optional().nullable(),
+  wcbNumber: z.string().trim().max(50).optional().nullable(),
+  corporationNumber: z.string().trim().max(50).optional().nullable(),
+  businessType: z.string().trim().max(100).optional().nullable(),
+  industry: z.string().trim().max(100).optional().nullable(),
+  addressLine1: z.string().trim().max(200).optional().nullable(),
+  addressLine2: z.string().trim().max(200).optional().nullable(),
+  city: z.string().trim().max(100).optional().nullable(),
+  postalCode: z.string().trim().max(20).optional().nullable(),
+  mainPhone: z.string().trim().max(40).optional().nullable(),
+  generalEmail: z.string().trim().email().max(200).optional().nullable(),
+  website: z.string().trim().max(200).optional().nullable(),
+  payrollContactName: z.string().trim().max(120).optional().nullable(),
+  payrollContactEmail: z.string().trim().email().max(200).optional().nullable(),
+  payrollContactPhone: z.string().trim().max(40).optional().nullable(),
+  payrollFoundation: payrollFoundationSchema.optional(),
+  logoPath: z.string().trim().max(500_000).optional().nullable(),
+  brandColor: z.string().trim().max(20).optional().nullable(),
+  emailSignature: z.string().trim().max(2000).optional().nullable(),
+  pdfBrandingEnabled: z.boolean().optional(),
+});
+
+export async function GET() {
+  const { error, ctx } = await getApiTenant();
+  if (error) return error;
+  if (!ctx!.activeCompany) {
+    return jsonError("No active company.", 404);
+  }
+
+  const company = await prisma.company.findUnique({
+    where: { id: ctx!.activeCompany.id },
+    include: { payrollFoundation: true },
+  });
+  if (!company) {
+    return jsonError("Company not found.", 404);
+  }
+
+  return jsonOk({
+    company: {
+      id: company.id,
+      legalName: company.legalName,
+      operatingName: company.operatingName,
+      provinceCode: company.provinceCode,
+      businessNumber: company.businessNumber,
+      craPayrollAccount: company.craPayrollAccount,
+      craPayrollAccountMasked: maskIdentifier(company.craPayrollAccount),
+      gstHstNumber: (company as { gstHstNumber?: string | null }).gstHstNumber ?? null,
+      wcbNumber: (company as { wcbNumber?: string | null }).wcbNumber ?? null,
+      corporationNumber: company.corporationNumber,
+      corporationNumberMasked: maskIdentifier(company.corporationNumber),
+      businessType: company.businessType,
+      industry: company.industry,
+      addressLine1: company.addressLine1,
+      addressLine2: company.addressLine2,
+      city: company.city,
+      postalCode: company.postalCode,
+      mainPhone: company.mainPhone,
+      generalEmail: company.generalEmail,
+      website: company.website,
+      payrollContactName: company.payrollContactName,
+      payrollContactEmail: company.payrollContactEmail,
+      payrollContactPhone: company.payrollContactPhone,
+      setupStep: company.setupStep,
+      payrollFoundation: company.payrollFoundation,
+      logoPath: company.logoPath,
+      brandColor: company.brandColor,
+      emailSignature: company.emailSignature,
+      pdfBrandingEnabled: company.pdfBrandingEnabled,
+    },
+  });
+}
+
+export async function PATCH(request: Request) {
+  const csrfError = await requireCsrf(request);
+  if (csrfError) return csrfError;
+
+  const { error, ctx } = await getApiTenant();
+  if (error) return error;
+  if (!ctx!.activeCompany) {
+    return jsonError("No active company.", 404);
+  }
+
+  const permError = requirePermission(ctx!, "company.settings.manage");
+  if (permError) return permError;
+
+  const body = await request.json().catch(() => null);
+  const parsed = patchSchema.safeParse(body);
+  if (!parsed.success) {
+    return jsonError("Invalid company settings.");
+  }
+
+  const { payrollFoundation, ...companyFields } = parsed.data;
+
+  const craCheck = validateCompanyCraFields({
+    businessNumber: companyFields.businessNumber,
+    craPayrollAccount: companyFields.craPayrollAccount,
+    gstHstNumber: companyFields.gstHstNumber,
+  });
+  if (!craCheck.ok) {
+    return jsonError(craValidationErrorMessage(craCheck.errors));
+  }
+
+  const company = await prisma.company.update({
+    where: { id: ctx!.activeCompany.id },
+    data: {
+      ...companyFields,
+      businessNumber: craCheck.normalized.businessNumber ?? companyFields.businessNumber,
+      craPayrollAccount: craCheck.normalized.craPayrollAccount ?? companyFields.craPayrollAccount,
+      gstHstNumber: craCheck.normalized.gstHstNumber ?? companyFields.gstHstNumber,
+    },
+  });
+
+  if (payrollFoundation) {
+    await prisma.companyPayrollFoundation.upsert({
+      where: { companyId: company.id },
+      update: payrollFoundation,
+      create: { companyId: company.id, ...payrollFoundation },
+    });
+  }
+
+  await recordActivity({
+    summary: "Company settings updated",
+    action: "company.updated",
+    actorUserId: ctx!.user.id,
+    organizationId: company.organizationId,
+    companyId: company.id,
+    entityType: "Company",
+    entityId: company.id,
+    ...requestMeta(request),
+  });
+
+  return jsonOk({ ok: true });
+}
