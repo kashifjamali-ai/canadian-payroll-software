@@ -17,8 +17,10 @@ import {
   COMPANY_INVITE_ROLE_OPTIONS,
   friendlyCompanyRole,
 } from "@/lib/rbac/friendly-roles";
+import { EmptyState } from "@/components/ui/empty-state";
 import { StatusBadge } from "@/components/shell/status-badge";
 import { CompanyBrandingSection } from "./company-branding-section";
+import { CompanyPayCodesSection } from "./company-pay-codes-section";
 
 type PayrollFoundation = {
   payrollFrequency?: string | null;
@@ -45,6 +47,7 @@ type CompanyData = {
   payrollContactEmail?: string | null;
   payrollContactPhone?: string | null;
   payrollFoundation?: PayrollFoundation | null;
+  payCodeCatalog?: unknown;
   logoPath?: string | null;
   brandColor?: string | null;
   emailSignature?: string | null;
@@ -61,13 +64,53 @@ type Invitation = {
   expiresAt: string;
 };
 
-type SettingsTab = "general" | "branding" | "usersAccess" | "accountantAccess";
+type AuditLog = {
+  id: string;
+  action: string;
+  entityType: string | null;
+  createdAt: string;
+};
 
-const TAB_IDS: SettingsTab[] = ["general", "branding", "usersAccess", "accountantAccess"];
+type SettingsTab =
+  | "profile"
+  | "taxAccounts"
+  | "branding"
+  | "payrollSettings"
+  | "payrollConfig"
+  | "usersAccess"
+  | "accountantAccess"
+  | "documents"
+  | "auditLog";
 
-function isSettingsTab(value: string | null): value is SettingsTab {
-  return TAB_IDS.includes(value as SettingsTab);
+const TAB_IDS: SettingsTab[] = [
+  "profile",
+  "taxAccounts",
+  "branding",
+  "payrollSettings",
+  "payrollConfig",
+  "usersAccess",
+  "accountantAccess",
+  "documents",
+  "auditLog",
+];
+
+const TAB_ALIASES: Record<string, SettingsTab> = {
+  general: "profile",
+};
+
+function resolveTab(value: string | null): SettingsTab {
+  if (!value) return "profile";
+  if (TAB_ALIASES[value]) return TAB_ALIASES[value];
+  if (TAB_IDS.includes(value as SettingsTab)) return value as SettingsTab;
+  return "profile";
 }
+
+const ACCOUNTANT_PERMISSIONS = [
+  { key: "viewPayroll", working: true },
+  { key: "editPayroll", working: true },
+  { key: "companySettings", working: true },
+  { key: "yearEnd", working: false },
+] as const;
 
 export function CompanySettingsClient({
   initial,
@@ -80,11 +123,10 @@ export function CompanySettingsClient({
   const tWizard = useTranslations("wizard");
   const tOptions = useTranslations("options");
   const tRoles = useTranslations("roles");
+  const tCommon = useTranslations("common");
   const searchParams = useSearchParams();
   const tabParam = searchParams.get("tab");
-  const [tab, setTab] = useState<SettingsTab>(
-    isSettingsTab(tabParam) ? tabParam : "general",
-  );
+  const [tab, setTab] = useState<SettingsTab>(resolveTab(tabParam));
   const [company, setCompany] = useState<CompanyData>({});
   const [invitations, setInvitations] = useState<Invitation[]>([]);
   const [inviteEmail, setInviteEmail] = useState("");
@@ -92,9 +134,10 @@ export function CompanySettingsClient({
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
 
   useEffect(() => {
-    if (isSettingsTab(tabParam)) setTab(tabParam);
+    setTab(resolveTab(tabParam));
   }, [tabParam]);
 
   const loadInvitations = useCallback(() => {
@@ -117,6 +160,14 @@ export function CompanySettingsClient({
     loadInvitations();
   }, [loadInvitations]);
 
+  useEffect(() => {
+    if (tab !== "auditLog") return;
+    fetch("/api/audit/recent")
+      .then((r) => (r.ok ? r.json() : { logs: [] }))
+      .then((data) => setAuditLogs(data.logs || []))
+      .catch(() => setAuditLogs([]));
+  }, [tab]);
+
   function updateField(field: keyof CompanyData, value: string) {
     setCompany((prev) => ({ ...prev, [field]: value }));
   }
@@ -136,18 +187,15 @@ export function CompanySettingsClient({
     }
   }
 
-  async function saveSettings(event: FormEvent) {
+  async function saveProfile(event: FormEvent) {
     event.preventDefault();
     setSaving(true);
     setMessage(null);
+    setError(null);
     const response = await apiFetch("/api/companies/current", {
       method: "PATCH",
       body: JSON.stringify({
         operatingName: company.operatingName,
-        businessNumber: company.businessNumber,
-        craPayrollAccount: company.craPayrollAccount,
-        gstHstNumber: company.gstHstNumber,
-        wcbNumber: company.wcbNumber,
         addressLine1: company.addressLine1,
         addressLine2: company.addressLine2,
         city: company.city,
@@ -158,11 +206,58 @@ export function CompanySettingsClient({
         payrollContactName: company.payrollContactName,
         payrollContactEmail: company.payrollContactEmail,
         payrollContactPhone: company.payrollContactPhone,
+      }),
+    });
+    setSaving(false);
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      setError(data.error || t("saveFailed"));
+      return;
+    }
+    setMessage(t("saved"));
+  }
+
+  async function saveTaxAccounts(event: FormEvent) {
+    event.preventDefault();
+    setSaving(true);
+    setMessage(null);
+    setError(null);
+    const response = await apiFetch("/api/companies/current", {
+      method: "PATCH",
+      body: JSON.stringify({
+        businessNumber: company.businessNumber,
+        craPayrollAccount: company.craPayrollAccount,
+        gstHstNumber: company.gstHstNumber,
+        wcbNumber: company.wcbNumber,
+      }),
+    });
+    setSaving(false);
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      setError(data.error || t("saveFailed"));
+      return;
+    }
+    setMessage(t("saved"));
+  }
+
+  async function savePayrollSettings(event: FormEvent) {
+    event.preventDefault();
+    setSaving(true);
+    setMessage(null);
+    setError(null);
+    const response = await apiFetch("/api/companies/current", {
+      method: "PATCH",
+      body: JSON.stringify({
         payrollFoundation: company.payrollFoundation,
       }),
     });
     setSaving(false);
-    if (response.ok) setMessage(t("saved"));
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      setError(data.error || t("saveFailed"));
+      return;
+    }
+    setMessage(t("saved"));
   }
 
   async function sendInvite(
@@ -197,7 +292,6 @@ export function CompanySettingsClient({
     return invitations.filter((inv) => {
       if (inv.target !== "COMPANY" || inv.status !== "PENDING") return false;
       if (inv.purpose === purpose) return true;
-      // Legacy invites without purpose: treat non-admin as accountant access candidates
       if (!inv.purpose) {
         return purpose === "EMPLOYER_USER"
           ? inv.companyRole === "COMPANY_ADMIN" || !inv.companyRole
@@ -217,7 +311,10 @@ export function CompanySettingsClient({
     loadInvitations();
   }
 
-  function renderInvitationsTable(purpose: "EMPLOYER_USER" | "ACCOUNTANT_ACCESS") {
+  function renderInvitationsTable(
+    purpose: "EMPLOYER_USER" | "ACCOUNTANT_ACCESS",
+    revokeLabel?: string,
+  ) {
     const rows = invitationsForTab(purpose);
     if (rows.length === 0) {
       return <p className="muted">{t("noPendingInvites")}</p>;
@@ -246,7 +343,7 @@ export function CompanySettingsClient({
                     {t("resendInvite")}
                   </button>
                   <button type="button" className="button-link" onClick={() => void revoke(inv.id)}>
-                    {t("revokeInvite")}
+                    {revokeLabel || t("revokeInvite")}
                   </button>
                 </td>
               </tr>
@@ -344,42 +441,17 @@ export function CompanySettingsClient({
       ) : null}
       {message ? <p className="badge ok">{message}</p> : null}
 
-      {tab === "general" ? (
-        <form className="settings-grid" onSubmit={saveSettings}>
+      {tab === "profile" ? (
+        <form className="settings-grid" onSubmit={(e) => void saveProfile(e)}>
           <section className="card stack">
-            <h2>{t("taxIdentifiers")}</h2>
+            <h2>{t("tabs.profile")}</h2>
             <label>
-              {t("businessNumber")}
+              {t("operatingName")}
               <input
-                value={company.businessNumber || ""}
-                onChange={(e) => updateField("businessNumber", e.target.value)}
+                value={company.operatingName || ""}
+                onChange={(e) => updateField("operatingName", e.target.value)}
               />
             </label>
-            <label>
-              {tWizard("craPayrollAccount")}
-              <input
-                value={company.craPayrollAccount || ""}
-                onChange={(e) => updateField("craPayrollAccount", e.target.value)}
-              />
-            </label>
-            <label>
-              {t("gstHstNumber")}
-              <input
-                value={company.gstHstNumber || ""}
-                onChange={(e) => updateField("gstHstNumber", e.target.value)}
-              />
-            </label>
-            <label>
-              {t("wcbNumber")}
-              <input
-                value={company.wcbNumber || ""}
-                onChange={(e) => updateField("wcbNumber", e.target.value)}
-              />
-            </label>
-          </section>
-
-          <section className="card stack">
-            <h2>{tWizard("address")}</h2>
             <label>
               {tWizard("addressLine1")}
               <input
@@ -422,13 +494,6 @@ export function CompanySettingsClient({
 
           <section className="card stack">
             <h2>{tWizard("contacts")}</h2>
-            <label>
-              {t("operatingName")}
-              <input
-                value={company.operatingName || ""}
-                onChange={(e) => updateField("operatingName", e.target.value)}
-              />
-            </label>
             <label>
               {tWizard("mainPhone")}
               <input
@@ -473,10 +538,65 @@ export function CompanySettingsClient({
                 onChange={(e) => updateField("payrollContactPhone", e.target.value)}
               />
             </label>
+            <button type="submit" className="button-primary" disabled={saving}>
+              {t("save")}
+            </button>
           </section>
+        </form>
+      ) : null}
 
+      {tab === "taxAccounts" ? (
+        <form className="settings-grid" onSubmit={(e) => void saveTaxAccounts(e)}>
           <section className="card stack">
-            <h2>{t("payrollFoundation")}</h2>
+            <h2>{t("tabs.taxAccounts")}</h2>
+            <p className="muted">{t("taxAccountsNote")}</p>
+            <label>
+              {t("businessNumber")}
+              <input
+                value={company.businessNumber || ""}
+                onChange={(e) => updateField("businessNumber", e.target.value)}
+              />
+            </label>
+            <label>
+              {tWizard("craPayrollAccount")}
+              <input
+                value={company.craPayrollAccount || ""}
+                onChange={(e) => updateField("craPayrollAccount", e.target.value)}
+              />
+            </label>
+            <label>
+              {t("gstHstNumber")}
+              <input
+                value={company.gstHstNumber || ""}
+                onChange={(e) => updateField("gstHstNumber", e.target.value)}
+              />
+            </label>
+            <label>
+              {t("wcbNumber")}
+              <input
+                value={company.wcbNumber || ""}
+                onChange={(e) => updateField("wcbNumber", e.target.value)}
+              />
+            </label>
+            <button type="submit" className="button-primary" disabled={saving}>
+              {t("save")}
+            </button>
+          </section>
+        </form>
+      ) : null}
+
+      {tab === "branding" ? (
+        <CompanyBrandingSection
+          company={company}
+          onChange={(patch) => setCompany((prev) => ({ ...prev, ...patch }))}
+          onSaved={() => setMessage(t("saved"))}
+        />
+      ) : null}
+
+      {tab === "payrollSettings" ? (
+        <form className="settings-grid" onSubmit={(e) => void savePayrollSettings(e)}>
+          <section className="card stack">
+            <h2>{t("tabs.payrollSettings")}</h2>
             <label>
               {tWizard("payrollFrequency")}
               <select
@@ -523,10 +643,9 @@ export function CompanySettingsClient({
         </form>
       ) : null}
 
-      {tab === "branding" ? (
-        <CompanyBrandingSection
-          company={company}
-          onChange={(patch) => setCompany((prev) => ({ ...prev, ...patch }))}
+      {tab === "payrollConfig" ? (
+        <CompanyPayCodesSection
+          initialCatalog={company.payCodeCatalog}
           onSaved={() => setMessage(t("saved"))}
         />
       ) : null}
@@ -545,9 +664,70 @@ export function CompanySettingsClient({
         <section className="card stack">
           <h2>{t("tabs.accountantAccess")}</h2>
           <p className="muted">{t("accountantAccessNote")}</p>
+          <p className="muted">{t("accountantActiveNote")}</p>
           {renderInviteForm(ACCOUNTANT_ACCESS_ROLE_OPTIONS, "ACCOUNTANT_ACCESS")}
+
+          <fieldset className="form-fieldset stack">
+            <legend>{t("accountantPermissions")}</legend>
+            <p className="muted">{t("accountantPermissionsNote")}</p>
+            {ACCOUNTANT_PERMISSIONS.map((perm) => (
+              <label key={perm.key} className="checkbox-row">
+                <input type="checkbox" checked={perm.working} disabled readOnly />
+                <span>
+                  {t(`accountantPerm.${perm.key}`)}
+                  {!perm.working ? (
+                    <>
+                      {" "}
+                      <StatusBadge label={tCommon("comingSprint3")} tone="neutral" />
+                    </>
+                  ) : null}
+                </span>
+              </label>
+            ))}
+          </fieldset>
+
           <h3>{t("pendingInvites")}</h3>
-          {renderInvitationsTable("ACCOUNTANT_ACCESS")}
+          {renderInvitationsTable("ACCOUNTANT_ACCESS", t("removeAccess"))}
+        </section>
+      ) : null}
+
+      {tab === "documents" ? (
+        <section className="card stack">
+          <h2>{t("tabs.documents")}</h2>
+          <EmptyState
+            title={t("documentsEmptyTitle")}
+            description={t("documentsEmptyBody")}
+          />
+          <button type="button" className="button-primary" disabled title={tCommon("comingSprint3")}>
+            {tCommon("comingSprint3")}
+          </button>
+        </section>
+      ) : null}
+
+      {tab === "auditLog" ? (
+        <section className="card stack">
+          <h2>{t("tabs.auditLog")}</h2>
+          {auditLogs.length === 0 ? (
+            <p className="muted">{t("noAudit")}</p>
+          ) : (
+            <ul className="timeline">
+              {auditLogs.slice(0, 12).map((log) => (
+                <li key={log.id} className="timeline-item">
+                  <span className="timeline-dot" aria-hidden />
+                  <div>
+                    <strong>{log.action}</strong>
+                    <p className="timeline-meta muted">
+                      {log.entityType ? `${log.entityType} · ` : ""}
+                      {new Date(log.createdAt).toLocaleString()}
+                    </p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+          <Link href="/reports" className="button-link">
+            {t("viewFullAudit")}
+          </Link>
         </section>
       ) : null}
     </div>

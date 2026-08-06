@@ -8,12 +8,14 @@ export function Modal({
   onClose,
   children,
   closeLabel = "Close",
+  className,
 }: {
   open: boolean;
   title: string;
   onClose: () => void;
   children: ReactNode;
   closeLabel?: string;
+  className?: string;
 }) {
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
@@ -62,7 +64,7 @@ export function Modal({
     <div className="modal-backdrop" onClick={onClose} role="presentation">
       <div
         ref={panelRef}
-        className="modal-panel card"
+        className={["modal-panel", "card", className].filter(Boolean).join(" ")}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}

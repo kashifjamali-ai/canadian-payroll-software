@@ -23,6 +23,10 @@ function isFirmOnlyRoute(pathname: string) {
   );
 }
 
+/**
+ * Firm home vs client workspace — never mix portal identities.
+ * Firm routes always show firm chrome even if a client is still selected.
+ */
 export function AppShell({
   user,
   companies,
@@ -46,7 +50,6 @@ export function AppShell({
   const pathname = usePathname();
   const isFirm = orgMode === OrganizationType.ACCOUNTING_FIRM;
   const firmRoute = isFirmOnlyRoute(pathname);
-  /** Firm user is in client workspace only when a client is selected and not on firm-directory routes. */
   const inClientWorkspace = Boolean(isFirm && hasActiveClient && !firmRoute);
 
   return (

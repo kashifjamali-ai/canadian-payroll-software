@@ -13,6 +13,11 @@ type HeaderCompany = {
   role: string;
 };
 
+/**
+ * Clean commercial header:
+ * WageHub | Accountant Portal + Current Client (firm home)
+ * WageHub | Company name (employer / in-client) — no portal badges in client mode.
+ */
 export function AppHeaderClient({
   user,
   companies,
@@ -33,48 +38,45 @@ export function AppHeaderClient({
   const tApp = useTranslations("app");
   const tNav = useTranslations("nav");
   const isFirm = orgMode === OrganizationType.ACCOUNTING_FIRM;
-  const showEmployerSwitcher =
-    companies.length > 0 && (!isFirm || inClientWorkspace);
-  const showFirmSwitcher = isFirm && !inClientWorkspace && companies.length > 0;
+  const firmHome = isFirm && !inClientWorkspace;
 
   return (
-    <header
-      className={`header ${isFirm && !inClientWorkspace ? "header-accountant" : "header-employer"}`}
-    >
+    <header className={`header ${firmHome ? "header-accountant" : "header-employer"}`}>
       <div className="header-left">
         <div className="brand">
           <Link href="/dashboard" className="brand-name">
             {tApp("name")}
           </Link>
         </div>
-        <span className="badge info header-portal-badge">
-          {isFirm && !inClientWorkspace
-            ? tNav("accountantPortal")
-            : tNav("employerPortal")}
-        </span>
-        {isFirm && firmName ? (
-          <span className="header-firm-name muted" title={firmName}>
-            {firmName}
-          </span>
+        {firmHome ? (
+          <span className="header-context-label">{tNav("accountantPortal")}</span>
         ) : null}
-        {!isFirm && clientName ? (
-          <span className="header-firm-name" title={clientName}>
-            {clientName}
-          </span>
-        ) : null}
-        {inClientWorkspace && clientName ? (
-          <span className="header-firm-name" title={clientName}>
-            {clientName}
-          </span>
-        ) : null}
-      </div>
-      <div className="header-actions">
-        {showEmployerSwitcher || showFirmSwitcher ? (
+        {firmHome && companies.length > 0 ? (
           <CompanySwitcher
             companies={companies}
             activeCompanyId={activeCompanyId}
+            label={tNav("currentClient")}
+            emptyLabel={tNav("noClientSelected")}
           />
         ) : null}
+        {!isFirm && clientName ? (
+          <span className="header-company-name" title={clientName}>
+            {clientName}
+          </span>
+        ) : null}
+        {!isFirm && companies.length > 1 ? (
+          <CompanySwitcher companies={companies} activeCompanyId={activeCompanyId} />
+        ) : null}
+      </div>
+      <div className="header-actions">
+        <button
+          type="button"
+          className="button-link header-search-placeholder"
+          disabled
+          title={tNav("searchComingSoon")}
+        >
+          {tNav("search")}
+        </button>
         <Link href="/notifications" className="button-link" aria-label={tNav("notifications")}>
           {tNav("notifications")}
         </Link>

@@ -34,13 +34,23 @@ type ReviewItem = {
 type Warning = {
   code: string;
   employeeId?: string;
+  employeeName?: string;
+  message?: string;
+  messageKey?: string;
 };
 
-type ValidateErrorItem = { code: string; message: string };
+type ValidateErrorItem = {
+  code: string;
+  message: string;
+  employeeId?: string;
+  employeeName?: string;
+};
 
 /** Conceptual UI pipeline. The backend only persists enter / review / complete —
  *  validate and approve are actions taken inside the enter and review stages. */
 const STAGES = ["enter", "validate", "review", "approve", "complete"] as const;
+
+const COMPANY_LEVEL_CODES = new Set(["NO_EMPLOYEES", "NOT_FOUND"]);
 
 function stageIndexForStatus(status: string) {
   switch (status) {
@@ -58,10 +68,21 @@ function stageIndexForStatus(status: string) {
   }
 }
 
+function fixHref(issue: { code: string; employeeId?: string }) {
+  if (issue.employeeId) {
+    return `/payroll/enter?focus=${encodeURIComponent(issue.employeeId)}`;
+  }
+  if (COMPANY_LEVEL_CODES.has(issue.code)) {
+    return "/company-settings";
+  }
+  return "/payroll/enter";
+}
+
 export function PayrollWorkspaceClient({ locale }: { locale: string }) {
   const t = useTranslations("payrollWorkflow");
   const ta = useTranslations("payrollAction");
   const tOptions = useTranslations("options");
+  const tReview = useTranslations("payrollReview");
   const router = useRouter();
 
   const [payRun, setPayRun] = useState<PayRunData | null>(null);
@@ -110,29 +131,11 @@ export function PayrollWorkspaceClient({ locale }: { locale: string }) {
   const formatDate = (iso: string) =>
     new Date(iso).toLocaleDateString(locale, { year: "numeric", month: "short", day: "numeric" });
 
-  const formatDateTime = (iso: string) =>
-    new Date(iso).toLocaleString(locale, {
-      year: "numeric",
-      month: "short",
-      day: "numeric",
-      hour: "numeric",
-      minute: "2-digit",
-    });
-
-  const attentionIds = useMemo(() => {
-    const ids = new Set<string>();
-    for (const w of warnings) {
-      if (w.employeeId) ids.add(w.employeeId);
-    }
-    return ids;
-  }, [warnings]);
-
-  const needsAttention = attentionIds.size;
-  const completedEmployees = Math.max(items.length - needsAttention, 0);
   const displayGross = useMemo(() => {
     if (payRun?.totalGross != null) return payRun.totalGross;
     return items.reduce((sum, i) => sum + (i.grossPreview ?? 0), 0);
   }, [payRun, items]);
+
   const blockingCount =
     validation.checked && !validation.ok
       ? validation.errors.length
@@ -151,6 +154,28 @@ export function PayrollWorkspaceClient({ locale }: { locale: string }) {
     }
   }
 
+  function friendlyError(issue: { code: string; message?: string; employeeName?: string }) {
+    const name = issue.employeeName ?? "";
+    try {
+      return ta(`error${issue.code}` as "errorNO_EMPLOYEES", { name });
+    } catch {
+      return issue.message || issue.code;
+    }
+  }
+
+  function friendlyWarning(w: Warning) {
+    const key = w.messageKey ?? w.message ?? w.code;
+    try {
+      return tReview(key as "warnMissingSin", { name: w.employeeName ?? "" });
+    } catch {
+      try {
+        return ta(`error${w.code}` as "errorMISSING_SIN", { name: w.employeeName ?? "" });
+      } catch {
+        return w.message || w.code;
+      }
+    }
+  }
+
   async function runValidate() {
     setBusy(true);
     setMessage(null);
@@ -160,7 +185,7 @@ export function PayrollWorkspaceClient({ locale }: { locale: string }) {
     setValidation({ checked: true, ok: Boolean(data.ok), errors: data.errors || [] });
     if (Array.isArray(data.warnings)) setWarnings(data.warnings);
     if (!data.ok && data.errors?.length) {
-      setMessage(data.errors[0].message);
+      setMessage(friendlyError(data.errors[0]));
     }
   }
 
@@ -222,12 +247,16 @@ export function PayrollWorkspaceClient({ locale }: { locale: string }) {
     }
   }
 
+  const periodLabel = payRun
+    ? `${payRun.payPeriod.label} · ${formatDate(payRun.payPeriod.startDate)} – ${formatDate(payRun.payPeriod.endDate)}`
+    : "—";
+
   return (
     <div className="stack">
       <PageHeader title={ta("title")} subtitle={ta("subtitle")} />
 
       <section className="action-center stack">
-        <ol className="stage-stepper" aria-label={ta("title")}>
+        <ol className="stage-stepper stage-stepper-lg" aria-label={ta("title")}>
           {STAGES.map((stage, idx) => (
             <li
               key={stage}
@@ -235,6 +264,9 @@ export function PayrollWorkspaceClient({ locale }: { locale: string }) {
               data-done={idx < stageIndex}
               data-blocked={idx <= 1 && blockingCount > 0 && stageIndex === 0}
             >
+              <span className="stage-stepper-index" aria-hidden>
+                {idx + 1}
+              </span>
               {ta(`stage${stage.charAt(0).toUpperCase()}${stage.slice(1)}` as "stageEnter")}
             </li>
           ))}
@@ -244,116 +276,119 @@ export function PayrollWorkspaceClient({ locale }: { locale: string }) {
           <p className="muted">{t("loading")}</p>
         ) : payRun ? (
           <>
-            <div className="page-header">
-              <div>
-                <strong>{payRun.payPeriod.label}</strong>
-                <p className="muted" style={{ margin: "0.2rem 0 0" }}>
-                  {formatDate(payRun.payPeriod.startDate)} – {formatDate(payRun.payPeriod.endDate)}
-                  {" · "}
+            <div className="action-center-grid overview-cards">
+              <div className="dashboard-widget">
+                <span className="muted">{t("currentPeriod")}</span>
+                <strong>{periodLabel}</strong>
+                <span className="muted">
                   {t("payDate")}: {formatDate(payRun.payPeriod.payDate)}
-                </p>
-              </div>
-              <StatusBadge label={statusLabel(payRun.status)} tone={toneForPayRunStatus(payRun.status)} />
-            </div>
-
-            <div className="action-center-grid">
-              <div className="dashboard-widget" data-tone={needsAttention > 0 ? "warn" : "ok"}>
-                <span className="muted">{ta("needsAttention")}</span>
-                <strong>{needsAttention}</strong>
+                </span>
               </div>
               <div className="dashboard-widget">
-                <span className="muted">{ta("completedEmployees")}</span>
-                <strong>{completedEmployees}</strong>
+                <span className="muted">{t("status")}</span>
+                <StatusBadge label={statusLabel(payRun.status)} tone={toneForPayRunStatus(payRun.status)} />
               </div>
               <div className="dashboard-widget">
                 <span className="muted">{t("employees")}</span>
                 <strong>{payRun.employeeCount}</strong>
               </div>
-              <div className="dashboard-widget" data-tone={blockingCount > 0 ? "danger" : "ok"}>
-                <span className="muted">{ta("blockingErrors")}</span>
-                <strong>{blockingCount}</strong>
-              </div>
-              <div className="dashboard-widget">
-                <span className="muted">{ta("warnings")}</span>
-                <strong>{warnings.length}</strong>
-              </div>
               <div className="dashboard-widget">
                 <span className="muted">{t("totalGross")}</span>
                 <strong>{currency(displayGross)}</strong>
               </div>
-              <div className="dashboard-widget">
-                <span className="muted">{t("totalNet")}</span>
-                <strong className="muted">{t("enginePending")}</strong>
+              <div className="dashboard-widget" data-tone={warnings.length > 0 ? "warn" : "ok"}>
+                <span className="muted">{ta("warnings")}</span>
+                <strong>{warnings.length}</strong>
               </div>
-              {payRun.updatedAt ? (
-                <div className="dashboard-widget">
-                  <span className="muted">{ta("lastModified")}</span>
-                  <strong>{formatDateTime(payRun.updatedAt)}</strong>
-                </div>
-              ) : null}
+              <div className="dashboard-widget" data-tone={blockingCount > 0 ? "danger" : "ok"}>
+                <span className="muted">{ta("blockingErrors")}</span>
+                <strong>{blockingCount}</strong>
+              </div>
             </div>
 
+            {validation.checked && !validation.ok && validation.errors.length > 0 ? (
+              <div className="alert alert-danger stack">
+                <strong>{ta("blockingErrors")}</strong>
+                <ul className="issue-list">
+                  {validation.errors.map((e, idx) => (
+                    <li key={`${e.code}-${e.employeeId ?? idx}`}>
+                      <span>{friendlyError(e)}</span>
+                      <Link href={fixHref(e)} className="button-link">
+                        {ta("goFix")}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+
+            {warnings.length > 0 ? (
+              <div className="alert alert-warn stack">
+                <strong>{ta("warnings")}</strong>
+                <ul className="issue-list">
+                  {warnings.map((w, idx) => (
+                    <li key={`${w.code}-${w.employeeId ?? idx}`}>
+                      <span>{friendlyWarning(w)}</span>
+                      <Link href={fixHref(w)} className="button-link">
+                        {ta("goFix")}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+
+            {validation.checked && validation.ok ? (
+              <p className="badge ok">{ta("noBlocking")}</p>
+            ) : null}
+
             {status === "DRAFT" || status === "ENTER_PAY" ? (
-              <div className="stack">
-                {validation.checked ? (
-                  validation.ok ? (
-                    <p className="badge ok">{ta("noBlocking")}</p>
-                  ) : (
-                    <div className="alert alert-danger stack">
-                      <strong>{ta("blockingErrors")}</strong>
-                      <ul>
-                        {validation.errors.map((e) => (
-                          <li key={e.code}>{e.message}</li>
-                        ))}
-                      </ul>
-                    </div>
-                  )
+              <div className="quick-actions">
+                <Link href="/payroll/enter" className="button-primary">
+                  {payRun.employeeCount > 0 ? t("continuePayroll") : t("startPayroll")}
+                </Link>
+                {can("payroll.enter") ? (
+                  <button type="button" className="button-secondary" disabled={busy} onClick={runValidate}>
+                    {ta("validatePayroll")}
+                  </button>
                 ) : null}
-                <div className="quick-actions">
-                  <Link href="/payroll/enter" className="button-primary">
-                    {payRun.employeeCount > 0 ? t("continuePayroll") : t("startPayroll")}
-                  </Link>
-                  {can("payroll.enter") ? (
-                    <button type="button" className="button-secondary" disabled={busy} onClick={runValidate}>
-                      {ta("validatePayroll")}
-                    </button>
-                  ) : null}
-                  {can("payroll.enter") && validation.checked && validation.ok ? (
-                    <button type="button" className="button-primary" disabled={busy} onClick={submitForApproval}>
-                      {ta("submitForApproval")}
-                    </button>
-                  ) : null}
-                  {validation.checked && !validation.ok ? (
-                    <Link href="/payroll/enter" className="button-link">
-                      {ta("reviewIssues")}
-                    </Link>
-                  ) : null}
-                </div>
+                {can("payroll.enter") && validation.checked && validation.ok ? (
+                  <button type="button" className="button-primary" disabled={busy} onClick={submitForApproval}>
+                    {ta("submitForApproval")}
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  className="button-secondary"
+                  disabled
+                  title={ta("comingSprint3")}
+                >
+                  {ta("finalizePayroll")}
+                </button>
               </div>
             ) : status === "REVIEW" || status === "APPROVED" ? (
-              <div className="stack">
-                {warnings.length > 0 ? (
-                  <p className="muted">
-                    {ta("warnings")}: {warnings.length}
-                  </p>
-                ) : (
-                  <p className="badge ok">{ta("noBlocking")}</p>
-                )}
-                <div className="quick-actions">
-                  <Link href="/payroll/review" className="button-primary">
-                    {ta("reviewIssues")}
-                  </Link>
-                  {can("payroll.approve") ? (
-                    <button type="button" className="button-secondary" disabled={busy} onClick={approveNow}>
-                      {ta("approvePayroll")}
-                    </button>
-                  ) : null}
-                  {can("payroll.enter") ? (
-                    <button type="button" className="button-link" disabled={busy} onClick={returnToEnter}>
-                      {t("returnToEnter")}
-                    </button>
-                  ) : null}
-                </div>
+              <div className="quick-actions">
+                <Link href="/payroll/review" className="button-primary">
+                  {ta("reviewIssues")}
+                </Link>
+                {can("payroll.approve") ? (
+                  <button type="button" className="button-secondary" disabled={busy} onClick={approveNow}>
+                    {ta("approvePayroll")}
+                  </button>
+                ) : null}
+                {can("payroll.enter") ? (
+                  <button type="button" className="button-link" disabled={busy} onClick={returnToEnter}>
+                    {t("returnToEnter")}
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  className="button-secondary"
+                  disabled
+                  title={ta("comingSprint3")}
+                >
+                  {ta("finalizePayroll")}
+                </button>
               </div>
             ) : (
               <div className="stack">
@@ -365,6 +400,14 @@ export function PayrollWorkspaceClient({ locale }: { locale: string }) {
                   <Link href="/payroll/complete" className="button-link">
                     {ta("historySecondary")}
                   </Link>
+                  <button
+                    type="button"
+                    className="button-secondary"
+                    disabled
+                    title={ta("comingSprint3")}
+                  >
+                    {ta("fileRemittances")}
+                  </button>
                 </div>
               </div>
             )}

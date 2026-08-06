@@ -98,6 +98,7 @@ model Company {
   brandColor          String?
   emailSignature      String?
   pdfBrandingEnabled  Boolean          @default(true)
+  payCodeCatalog      Json?
   payrollContactName  String?
   payrollContactEmail String?
   payrollContactPhone String?
@@ -521,6 +522,7 @@ model Employee {
   sinCiphertext            String?
   sinLast3                 String?
   sinHash                  String?
+  sinNeedsVerification     Boolean        @default(false)
   addressLine1             String?
   addressLine2             String?
   city                     String?
@@ -763,6 +765,7 @@ model PayrollItem {
   otherIncome      Decimal  @default(0) @db.Decimal(12, 2)
   deductionAmount  Decimal  @default(0) @db.Decimal(12, 2)
   benefitAmount    Decimal  @default(0) @db.Decimal(12, 2)
+  lineItems        Json?
   overtimeHours    Decimal  @default(0) @db.Decimal(10, 2)
   vacationHours    Decimal  @default(0) @db.Decimal(10, 2)
   statHolidayHours Decimal  @default(0) @db.Decimal(10, 2)

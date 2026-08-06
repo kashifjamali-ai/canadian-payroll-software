@@ -1,10 +1,11 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Link, useRouter } from "@/i18n/navigation";
 import { apiFetch } from "@/lib/auth/fetch";
+import { canStoreSin, sinNeedsYearEndVerification } from "@/lib/canada/sin";
 import { PROVINCES } from "@/lib/provinces";
 import { PageHeader } from "@/components/shell/page-header";
 
@@ -24,6 +25,15 @@ type Step = (typeof STEPS)[number];
 type EmployeeDraft = Record<string, unknown> & {
   id: string;
   wizardStep?: number;
+  sinNeedsVerification?: boolean;
+  sinMasked?: string | null;
+  documents?: unknown[];
+};
+
+type MissingItem = {
+  key: string;
+  step: Step;
+  warning?: boolean;
 };
 
 export function EmployeeWizardClient({ resumeId }: { resumeId?: string }) {
@@ -42,6 +52,43 @@ export function EmployeeWizardClient({ resumeId }: { resumeId?: string }) {
   const initStarted = useRef(false);
 
   const currentStep = STEPS[stepIdx];
+  const sinValue = String(form.sin ?? "");
+  const sinSoftInvalid = Boolean(sinValue.trim()) && !canStoreSin(sinValue);
+  const sinNeedsVerify = sinValue.trim()
+    ? sinNeedsYearEndVerification(sinValue)
+    : Boolean(employee?.sinNeedsVerification ?? true);
+
+  const missingItems = useMemo(() => {
+    const items: MissingItem[] = [];
+    if (!String(form.hireDate ?? "").trim()) {
+      items.push({ key: "hireDate", step: "employment" });
+    }
+    if (!String(form.taxProvinceCode ?? form.provinceCode ?? "").trim()) {
+      items.push({ key: "tax", step: "tax" });
+    }
+    if (
+      form.vacationPercent === undefined ||
+      form.vacationPercent === null ||
+      String(form.vacationPercent).trim() === ""
+    ) {
+      items.push({ key: "vacation", step: "vacation" });
+    }
+    const hasDocs =
+      Boolean(String(form.documentTitle ?? "").trim()) ||
+      (Array.isArray(employee?.documents) && employee.documents.length > 0);
+    if (!hasDocs) {
+      items.push({ key: "documents", step: "documents" });
+    }
+    if (sinNeedsVerify || sinSoftInvalid) {
+      items.push({ key: "sin", step: "personal", warning: true });
+    }
+    return items;
+  }, [form, employee, sinNeedsVerify, sinSoftInvalid]);
+
+  function goToStep(step: Step) {
+    const idx = STEPS.indexOf(step);
+    if (idx >= 0) setStepIdx(idx);
+  }
 
   const loadEmployee = useCallback(async (id: string) => {
     const res = await fetch(`/api/employees/${id}`);
@@ -97,6 +144,16 @@ export function EmployeeWizardClient({ resumeId }: { resumeId?: string }) {
         flat[k] = v;
       }
     }
+    const tax = emp.taxProfile as Record<string, unknown> | null | undefined;
+    if (tax && typeof tax === "object") {
+      if (typeof tax.taxProvinceCode === "string") flat.taxProvinceCode = tax.taxProvinceCode;
+      if (typeof tax.federalTD1ClaimCents === "number") {
+        flat.federalTD1ClaimCents = tax.federalTD1ClaimCents;
+      }
+      if (typeof tax.provincialTD1ClaimCents === "number") {
+        flat.provincialTD1ClaimCents = tax.provincialTD1ClaimCents;
+      }
+    }
     return flat;
   }
 
@@ -148,7 +205,11 @@ export function EmployeeWizardClient({ resumeId }: { resumeId?: string }) {
         };
       case "tax":
         return {
-          taxProvinceCode: form.taxProvinceCode ? String(form.taxProvinceCode) : null,
+          taxProvinceCode: form.taxProvinceCode
+            ? String(form.taxProvinceCode)
+            : form.provinceCode
+              ? String(form.provinceCode)
+              : null,
           federalTD1ClaimCents: form.federalTD1ClaimCents
             ? Number(form.federalTD1ClaimCents)
             : null,
@@ -166,8 +227,13 @@ export function EmployeeWizardClient({ resumeId }: { resumeId?: string }) {
         };
       case "vacation":
         return {
-          vacationPercent: form.vacationPercent ? Number(form.vacationPercent) : null,
-          vacationPayMethod: form.vacationPayMethod ? String(form.vacationPayMethod) : null,
+          vacationPercent:
+            form.vacationPercent !== undefined && String(form.vacationPercent).trim() !== ""
+              ? Number(form.vacationPercent)
+              : 4,
+          vacationPayMethod: form.vacationPayMethod
+            ? String(form.vacationPayMethod)
+            : "EACH_PAY",
         };
       case "documents":
         return {
@@ -184,9 +250,24 @@ export function EmployeeWizardClient({ resumeId }: { resumeId?: string }) {
     if (!employeeId) return false;
     setSaving(true);
     setError(null);
+    const payload = buildStepPayload(step);
+    // Keep form in sync with defaults applied on save (e.g. vacation).
+    if (step === "vacation") {
+      setForm((prev) => ({
+        ...prev,
+        vacationPercent: (payload.vacationPercent as number) ?? 4,
+        vacationPayMethod: String(payload.vacationPayMethod ?? "EACH_PAY"),
+      }));
+    }
+    if (step === "tax" && !form.taxProvinceCode && form.provinceCode) {
+      setForm((prev) => ({
+        ...prev,
+        taxProvinceCode: String(prev.provinceCode || ""),
+      }));
+    }
     const res = await apiFetch(`/api/employees/${employeeId}/wizard`, {
       method: "PATCH",
-      body: JSON.stringify({ step, payload: buildStepPayload(step) }),
+      body: JSON.stringify({ step, payload }),
     });
     const data = await res.json();
     setSaving(false);
@@ -285,13 +366,21 @@ export function EmployeeWizardClient({ resumeId }: { resumeId?: string }) {
                 value={String(form.sin ?? "")}
                 onChange={(e) => setField("sin", e.target.value)}
                 placeholder={t("sinPlaceholder")}
-                inputMode="numeric"
                 autoComplete="off"
-                aria-describedby="wizard-sin-hint"
+                aria-describedby="wizard-sin-hint wizard-sin-warning"
               />
               <span id="wizard-sin-hint" className="field-hint">
                 {t("sinHint")}
               </span>
+              {sinSoftInvalid ? (
+                <span id="wizard-sin-warning" className="field-hint field-warn" role="status">
+                  {t("sinInvalidSoft")}
+                </span>
+              ) : sinNeedsVerify ? (
+                <span id="wizard-sin-warning" className="field-hint field-warn" role="status">
+                  {t("sinVerificationWarning")}
+                </span>
+              ) : null}
             </label>
             <label>
               {t("email")}
@@ -531,6 +620,32 @@ export function EmployeeWizardClient({ resumeId }: { resumeId?: string }) {
         {currentStep === "review" ? (
           <div className="review-summary stack">
             <p>{t("reviewIntro")}</p>
+            {missingItems.length > 0 ? (
+              <div className="stack review-missing">
+                <p className="field-warn">{t("missingRequiredTitle")}</p>
+                <ul className="review-missing-list">
+                  {missingItems.map((item) => (
+                    <li key={item.key}>
+                      <button
+                        type="button"
+                        className="button-link"
+                        onClick={() => goToStep(item.step)}
+                      >
+                        {t(`missing.${item.key}`)}
+                      </button>
+                      {item.warning ? (
+                        <span className="field-hint field-warn">
+                          {" "}
+                          — {t("sinVerificationWarning")}
+                        </span>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : (
+              <p className="muted">{t("reviewComplete")}</p>
+            )}
             <dl className="review-dl">
               <dt>{t("firstName")}</dt>
               <dd>{String(form.firstName ?? "—")}</dd>
@@ -543,7 +658,12 @@ export function EmployeeWizardClient({ resumeId }: { resumeId?: string }) {
                 {tOptions(`payType.${String(form.payType ?? "HOURLY")}`)}
               </dd>
               <dt>{t("sin")}</dt>
-              <dd>{employee?.sinMasked ? String(employee.sinMasked) : t("maskedPending")}</dd>
+              <dd>
+                {employee?.sinMasked ? String(employee.sinMasked) : t("maskedPending")}
+                {sinNeedsVerify ? (
+                  <span className="field-hint field-warn"> {t("sinVerificationWarning")}</span>
+                ) : null}
+              </dd>
             </dl>
           </div>
         ) : null}

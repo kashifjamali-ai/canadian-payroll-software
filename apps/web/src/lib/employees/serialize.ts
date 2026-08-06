@@ -54,7 +54,10 @@ export function serializeEmployeeDetail(employee: EmployeeWithRelations) {
     email: employee.email,
     phone: employee.phone,
     dateOfBirth: employee.dateOfBirth?.toISOString() ?? null,
-    sinMasked: maskSin(employee.sinLast3),
+    sinMasked: employee.sinLast3 ? maskSin(employee.sinLast3) : null,
+    sinNeedsVerification: Boolean(
+      (employee as { sinNeedsVerification?: boolean }).sinNeedsVerification,
+    ) || !employee.sinLast3,
     addressLine1: employee.addressLine1,
     addressLine2: employee.addressLine2,
     city: employee.city,

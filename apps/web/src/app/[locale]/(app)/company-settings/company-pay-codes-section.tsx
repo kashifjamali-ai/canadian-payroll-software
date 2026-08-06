@@ -1,0 +1,221 @@
+"use client";
+
+import { useTranslations } from "next-intl";
+import { FormEvent, useEffect, useState } from "react";
+import { apiFetch } from "@/lib/auth/fetch";
+import {
+  type PayCodeCatalog,
+  type PayCodeDef,
+  type PayCodeKind,
+  mergePayCodeCatalog,
+} from "@/lib/payroll/pay-codes";
+
+const KIND_KEYS: { kind: PayCodeKind; catalogKey: keyof PayCodeCatalog; titleKey: string }[] = [
+  { kind: "INCOME", catalogKey: "income", titleKey: "payCodesIncome" },
+  { kind: "DEDUCTION", catalogKey: "deduction", titleKey: "payCodesDeductions" },
+  { kind: "BENEFIT", catalogKey: "benefit", titleKey: "payCodesBenefits" },
+];
+
+function slugCode(label: string, kind: PayCodeKind, existing: PayCodeDef[]) {
+  const base = label
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, "_")
+    .replace(/^_|_$/g, "")
+    .slice(0, 24);
+  const prefix = kind === "INCOME" ? "CUSTOM" : kind === "DEDUCTION" ? "DED" : "BEN";
+  let code = base || `${prefix}_TYPE`;
+  if (existing.some((c) => c.code === code)) {
+    let n = 2;
+    while (existing.some((c) => c.code === `${code}_${n}`)) n += 1;
+    code = `${code}_${n}`;
+  }
+  return code;
+}
+
+export function CompanyPayCodesSection({
+  initialCatalog,
+  onSaved,
+}: {
+  initialCatalog: unknown;
+  onSaved: () => void;
+}) {
+  const t = useTranslations("company");
+  const tCommon = useTranslations("common");
+  const [catalog, setCatalog] = useState<PayCodeCatalog>(() => mergePayCodeCatalog(initialCatalog));
+  const [newLabel, setNewLabel] = useState("");
+  const [newKind, setNewKind] = useState<PayCodeKind>("INCOME");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [showArchived, setShowArchived] = useState(false);
+
+  useEffect(() => {
+    setCatalog(mergePayCodeCatalog(initialCatalog));
+  }, [initialCatalog]);
+
+  function updateCode(kind: keyof PayCodeCatalog, code: string, patch: Partial<PayCodeDef>) {
+    setCatalog((prev) => ({
+      ...prev,
+      [kind]: prev[kind].map((c) => (c.code === code ? { ...c, ...patch } : c)),
+    }));
+  }
+
+  function addCustom(event: FormEvent) {
+    event.preventDefault();
+    const label = newLabel.trim();
+    if (!label) return;
+    const key = KIND_KEYS.find((k) => k.kind === newKind)!.catalogKey;
+    const code = slugCode(label, newKind, catalog[key]);
+    setCatalog((prev) => ({
+      ...prev,
+      [key]: [...prev[key], { code, label, kind: newKind, system: false, archived: false }],
+    }));
+    setNewLabel("");
+  }
+
+  async function saveCatalog(event: FormEvent) {
+    event.preventDefault();
+    setSaving(true);
+    setError(null);
+    const response = await apiFetch("/api/companies/current", {
+      method: "PATCH",
+      body: JSON.stringify({ payCodeCatalog: catalog }),
+    });
+    setSaving(false);
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      setError(data.error || t("saveFailed"));
+      return;
+    }
+    onSaved();
+  }
+
+  return (
+    <div className="stack">
+      <section className="card stack">
+        <h2>{t("tabs.payrollConfig")}</h2>
+        <p className="muted">{t("payCodesNote")}</p>
+
+        {KIND_KEYS.map(({ kind, catalogKey, titleKey }) => {
+          const rows = catalog[catalogKey].filter((c) => showArchived || !c.archived);
+          return (
+            <div key={kind} className="stack">
+              <h3>{t(titleKey)}</h3>
+              <div className="table-wrap">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>{t("payCodeCode")}</th>
+                      <th>{t("payCodeLabel")}</th>
+                      <th>{t("payCodeStatus")}</th>
+                      <th />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((row) => (
+                      <tr key={row.code}>
+                        <td>
+                          <code>{row.code}</code>
+                        </td>
+                        <td>
+                          <input
+                            value={row.label}
+                            onChange={(e) =>
+                              updateCode(catalogKey, row.code, { label: e.target.value })
+                            }
+                            aria-label={t("payCodeLabel")}
+                          />
+                        </td>
+                        <td>
+                          {row.archived ? (
+                            <span className="badge neutral">{t("payCodeArchived")}</span>
+                          ) : row.system ? (
+                            <span className="badge info">{t("payCodeSystem")}</span>
+                          ) : (
+                            <span className="badge ok">{t("payCodeCustom")}</span>
+                          )}
+                        </td>
+                        <td className="table-actions">
+                          {row.archived ? (
+                            <button
+                              type="button"
+                              className="button-link"
+                              onClick={() =>
+                                updateCode(catalogKey, row.code, { archived: false })
+                              }
+                            >
+                              {t("payCodeRestore")}
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className="button-link"
+                              onClick={() =>
+                                updateCode(catalogKey, row.code, { archived: true })
+                              }
+                            >
+                              {t("payCodeArchive")}
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          );
+        })}
+
+        <label className="checkbox-row">
+          <input
+            type="checkbox"
+            checked={showArchived}
+            onChange={(e) => setShowArchived(e.target.checked)}
+          />
+          {t("payCodeShowArchived")}
+        </label>
+
+        <form className="stack" onSubmit={addCustom}>
+          <h3>{t("payCodeAddCustom")}</h3>
+          <div className="form-grid">
+            <label>
+              {t("payCodeLabel")}
+              <input
+                value={newLabel}
+                onChange={(e) => setNewLabel(e.target.value)}
+                required
+              />
+            </label>
+            <label>
+              {t("payCodeKind")}
+              <select
+                value={newKind}
+                onChange={(e) => setNewKind(e.target.value as PayCodeKind)}
+              >
+                <option value="INCOME">{t("payCodesIncome")}</option>
+                <option value="DEDUCTION">{t("payCodesDeductions")}</option>
+                <option value="BENEFIT">{t("payCodesBenefits")}</option>
+              </select>
+            </label>
+          </div>
+          <button type="submit" className="button-secondary">
+            {t("payCodeAdd")}
+          </button>
+        </form>
+
+        {error ? (
+          <p className="field-error" role="alert">
+            {error}
+          </p>
+        ) : null}
+
+        <form onSubmit={(e) => void saveCatalog(e)}>
+          <button type="submit" className="button-primary" disabled={saving}>
+            {saving ? tCommon("loading") : t("save")}
+          </button>
+        </form>
+      </section>
+    </div>
+  );
+}

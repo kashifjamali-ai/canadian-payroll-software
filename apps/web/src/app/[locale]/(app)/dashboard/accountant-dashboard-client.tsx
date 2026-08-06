@@ -49,17 +49,33 @@ export function AccountantDashboardClient() {
     [clients],
   );
 
+  const hasClients = clients.length > 0;
+
   const widgets: {
     key: keyof AccountantDashboardData;
     label: string;
     href: string;
     tone: "danger" | "warn" | "neutral";
   }[] = [
-    { key: "overduePayrolls", label: t("payrollsOverdue"), href: "/clients", tone: "danger" },
-    { key: "payrollsDue", label: t("payrollsDue"), href: "/clients", tone: "warn" },
-    { key: "waitingForClientInput", label: t("waitingInput"), href: "/clients", tone: "warn" },
-    { key: "missingCompanySetup", label: t("missingSetup"), href: "/clients", tone: "warn" },
-    { key: "pendingInvitations", label: t("pendingInvites"), href: "/accountant-users", tone: "neutral" },
+    { key: "payrollsDue", label: t("payrollDue"), href: "/payroll", tone: "warn" },
+    {
+      key: "waitingForClientInput",
+      label: t("payrollWaiting"),
+      href: "/clients",
+      tone: "warn",
+    },
+    {
+      key: "pendingInvitations",
+      label: t("pendingInvites"),
+      href: "/accountant-users",
+      tone: "neutral",
+    },
+    {
+      key: "missingCompanySetup",
+      label: t("clientsMissingSetup"),
+      href: "/clients",
+      tone: "warn",
+    },
   ];
 
   function statusLabel(code: string) {
@@ -90,8 +106,8 @@ export function AccountantDashboardClient() {
         }
       />
 
-      <section className="card stack" aria-label={t("payrollAttention")}>
-        <h2>{t("payrollAttention")}</h2>
+      <section className="card stack" aria-label={t("operationalOverview")}>
+        <h2>{t("operationalOverview")}</h2>
         <div className="dashboard-widgets">
           {widgets.map(({ key, label, href, tone }) => {
             const value = data?.[key] ?? 0;
@@ -111,7 +127,7 @@ export function AccountantDashboardClient() {
       </section>
 
       <section className="card stack">
-        <h2>{t("clientSetupSummary")}</h2>
+        <h2>{t("clientsMissingSetup")}</h2>
         {loading ? (
           <p className="muted">{t("loading")}</p>
         ) : setupIncomplete.length === 0 ? (
@@ -167,16 +183,31 @@ export function AccountantDashboardClient() {
         <h2>{t("quickActions")}</h2>
         <div className="quick-actions">
           <Link href="/clients" className="button-primary">
-            {t("manageClients")}
+            {t("addClient")}
           </Link>
-          <Link href="/organization-settings" className="button-secondary">
-            {t("manageOrganization")}
+          <Link href="/clients?invite=1" className="button-secondary">
+            {t("inviteClient")}
           </Link>
+          <Link href="/clients" className="button-secondary">
+            {t("openClient")}
+          </Link>
+          {hasClients ? (
+            <Link href="/payroll" className="button-secondary">
+              {t("createPayroll")}
+            </Link>
+          ) : (
+            <Link href="/clients" className="button-secondary" title={t("createPayrollNeedClient")}>
+              {t("createPayroll")}
+            </Link>
+          )}
         </div>
+        {!hasClients && !loading ? (
+          <p className="muted">{t("createPayrollNeedClient")}</p>
+        ) : null}
       </section>
 
       <section className="card stack">
-        <h2>{t("accountantActivity")}</h2>
+        <h2>{t("recentActivity")}</h2>
         <ActivityTimeline limit={8} />
       </section>
     </div>

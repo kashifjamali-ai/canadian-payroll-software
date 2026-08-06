@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { requireCsrf } from "@/lib/api-guard";
 import { jsonError, jsonOk } from "@/lib/api";
@@ -37,6 +38,20 @@ const payrollFoundationSchema = z
     }
   });
 
+const payCodeDefSchema = z.object({
+  code: z.string().trim().min(1).max(40),
+  label: z.string().trim().min(1).max(120),
+  kind: z.enum(["INCOME", "DEDUCTION", "BENEFIT"]),
+  system: z.boolean().optional(),
+  archived: z.boolean().optional(),
+});
+
+const payCodeCatalogSchema = z.object({
+  income: z.array(payCodeDefSchema).max(100),
+  deduction: z.array(payCodeDefSchema).max(100),
+  benefit: z.array(payCodeDefSchema).max(100),
+});
+
 const patchSchema = z.object({
   legalName: z.string().trim().min(2).max(200).optional(),
   operatingName: z.string().trim().max(200).optional().nullable(),
@@ -58,6 +73,7 @@ const patchSchema = z.object({
   payrollContactEmail: z.string().trim().email().max(200).optional().nullable(),
   payrollContactPhone: z.string().trim().max(40).optional().nullable(),
   payrollFoundation: payrollFoundationSchema.optional(),
+  payCodeCatalog: payCodeCatalogSchema.optional().nullable(),
   logoPath: z.string().trim().max(500_000).optional().nullable(),
   brandColor: z.string().trim().max(20).optional().nullable(),
   emailSignature: z.string().trim().max(2000).optional().nullable(),
@@ -110,6 +126,7 @@ export async function GET() {
       brandColor: company.brandColor,
       emailSignature: company.emailSignature,
       pdfBrandingEnabled: company.pdfBrandingEnabled,
+      payCodeCatalog: (company as { payCodeCatalog?: unknown }).payCodeCatalog ?? null,
     },
   });
 }
@@ -133,7 +150,7 @@ export async function PATCH(request: Request) {
     return jsonError("Invalid company settings.");
   }
 
-  const { payrollFoundation, ...companyFields } = parsed.data;
+  const { payrollFoundation, payCodeCatalog, ...companyFields } = parsed.data;
 
   const craCheck = validateCompanyCraFields({
     businessNumber: companyFields.businessNumber,
@@ -151,6 +168,11 @@ export async function PATCH(request: Request) {
       businessNumber: craCheck.normalized.businessNumber ?? companyFields.businessNumber,
       craPayrollAccount: craCheck.normalized.craPayrollAccount ?? companyFields.craPayrollAccount,
       gstHstNumber: craCheck.normalized.gstHstNumber ?? companyFields.gstHstNumber,
+      ...(payCodeCatalog === null
+        ? { payCodeCatalog: Prisma.DbNull }
+        : payCodeCatalog !== undefined
+          ? { payCodeCatalog }
+          : {}),
     },
   });
 

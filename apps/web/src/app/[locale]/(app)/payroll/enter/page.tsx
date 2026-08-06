@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { EnterPayClient } from "./enter-pay-client";
 
 export default async function EnterPayPage({
@@ -6,5 +7,9 @@ export default async function EnterPayPage({
   params: Promise<{ locale: string }>;
 }) {
   const { locale } = await params;
-  return <EnterPayClient locale={locale} />;
+  return (
+    <Suspense fallback={<p className="muted">Loading…</p>}>
+      <EnterPayClient locale={locale} />
+    </Suspense>
+  );
 }

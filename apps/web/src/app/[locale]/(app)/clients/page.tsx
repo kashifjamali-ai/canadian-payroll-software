@@ -1,18 +1,13 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "@/i18n/navigation";
 import { apiFetch } from "@/lib/auth/fetch";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Modal } from "@/components/ui/modal";
 import { PageHeader } from "@/components/shell/page-header";
 import { StatusBadge } from "@/components/shell/status-badge";
-import {
-  PAYMENT_METHODS,
-  PAYROLL_FREQUENCIES,
-  REMITTANCE_FREQUENCIES,
-} from "@/lib/payroll-options";
 import { PROVINCES } from "@/lib/provinces";
 
 type Client = {
@@ -47,12 +42,6 @@ const emptyForm = {
   mainPhone: "",
   generalEmail: "",
   primaryContactName: "",
-  payrollContactName: "",
-  payrollContactEmail: "",
-  payrollContactPhone: "",
-  payrollFrequency: "",
-  paymentMethod: "",
-  remittanceFrequency: "",
   inviteEmail: "",
 };
 
@@ -82,10 +71,17 @@ export default function ClientsPage() {
   const tWizard = useTranslations("wizard");
   const tCompany = useTranslations("company");
   const tOptions = useTranslations("options");
+  const tCommon = useTranslations("common");
   const [clients, setClients] = useState<Client[]>([]);
-  const [open, setOpen] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
   const [form, setForm] = useState(emptyForm);
+  const [inviteCompanyId, setInviteCompanyId] = useState("");
+  const [inviteEmailOnly, setInviteEmailOnly] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [inviteError, setInviteError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [sortKey, setSortKey] = useState<SortKey>("legalName");
@@ -105,6 +101,24 @@ export default function ClientsPage() {
   useEffect(() => {
     setPage(1);
   }, [search, statusFilter, sortKey, sortDir]);
+
+  useEffect(() => {
+    function onClickOutside(e: MouseEvent) {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    }
+    if (menuOpen) document.addEventListener("mousedown", onClickOutside);
+    return () => document.removeEventListener("mousedown", onClickOutside);
+  }, [menuOpen]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("invite") === "1") {
+      setInviteOpen(true);
+    }
+  }, []);
 
   async function enterWorkspace(companyId: string) {
     setError(null);
@@ -134,6 +148,20 @@ export default function ClientsPage() {
     return sortDir === "asc" ? " ↑" : " ↓";
   }
 
+  function openCreate() {
+    setError(null);
+    setForm(emptyForm);
+    setCreateOpen(true);
+  }
+
+  function openInvite() {
+    setInviteError(null);
+    setInviteEmailOnly("");
+    setInviteCompanyId(clients[0]?.id || "");
+    setMenuOpen(false);
+    setInviteOpen(true);
+  }
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     const base = clients.filter((c) => {
@@ -160,7 +188,7 @@ export default function ClientsPage() {
   const pageSafe = Math.min(page, totalPages);
   const pageRows = filtered.slice((pageSafe - 1) * PAGE_SIZE, pageSafe * PAGE_SIZE);
 
-  async function onSubmit(event: FormEvent) {
+  async function onCreateSubmit(event: FormEvent) {
     event.preventDefault();
     setError(null);
 
@@ -177,13 +205,7 @@ export default function ClientsPage() {
       postalCode: form.postalCode || undefined,
       mainPhone: form.mainPhone || undefined,
       generalEmail: form.generalEmail || undefined,
-      payrollContactName:
-        form.payrollContactName || form.primaryContactName || undefined,
-      payrollContactEmail: form.payrollContactEmail || undefined,
-      payrollContactPhone: form.payrollContactPhone || undefined,
-      payrollFrequency: form.payrollFrequency || undefined,
-      paymentMethod: form.paymentMethod || undefined,
-      remittanceFrequency: form.remittanceFrequency || undefined,
+      payrollContactName: form.primaryContactName || undefined,
       inviteEmail: form.inviteEmail || undefined,
     };
 
@@ -196,24 +218,82 @@ export default function ClientsPage() {
       setError(data.error || t("createFailed"));
       return;
     }
-    setOpen(false);
+    setCreateOpen(false);
     setForm(emptyForm);
     load();
   }
 
+  async function onInviteSubmit(event: FormEvent) {
+    event.preventDefault();
+    setInviteError(null);
+    if (!inviteCompanyId) {
+      setInviteError(t("inviteSelectClient"));
+      return;
+    }
+
+    const response = await apiFetch("/api/invitations", {
+      method: "POST",
+      body: JSON.stringify({
+        email: inviteEmailOnly,
+        target: "COMPANY",
+        companyId: inviteCompanyId,
+        purpose: "EMPLOYER_USER",
+      }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      setInviteError(data.error || t("inviteFailed"));
+      return;
+    }
+    setInviteOpen(false);
+    setInviteEmailOnly("");
+  }
+
+  const headerActions = (
+    <>
+      <button type="button" className="button-primary" onClick={openCreate}>
+        {t("addClient")}
+      </button>
+      <div className="actions-menu-wrap" ref={menuRef}>
+        <button
+          type="button"
+          className="button-secondary"
+          aria-haspopup="menu"
+          aria-expanded={menuOpen}
+          onClick={() => setMenuOpen((v) => !v)}
+        >
+          {t("moreActions")}
+        </button>
+        {menuOpen ? (
+          <div className="actions-menu card" role="menu">
+            <button
+              type="button"
+              className="actions-menu-item"
+              role="menuitem"
+              onClick={openInvite}
+            >
+              {t("inviteExistingClient")}
+            </button>
+            <button
+              type="button"
+              className="actions-menu-item"
+              role="menuitem"
+              disabled
+              title={t("importComingSoon")}
+            >
+              {t("importClient")}
+            </button>
+          </div>
+        ) : null}
+      </div>
+    </>
+  );
+
   return (
     <div className="stack">
-      <PageHeader
-        title={t("title")}
-        subtitle={t("subtitle")}
-        actions={
-          <button type="button" className="button-primary" onClick={() => setOpen(true)}>
-            {t("inviteClient")}
-          </button>
-        }
-      />
+      <PageHeader title={t("title")} subtitle={t("subtitle")} actions={headerActions} />
 
-      {error ? (
+      {error && !createOpen ? (
         <p className="field-error" role="alert">
           {error}
         </p>
@@ -250,7 +330,15 @@ export default function ClientsPage() {
         </div>
 
         {filtered.length === 0 ? (
-          <EmptyState title={t("emptyTitle")} description={t("emptyBody")} />
+          <EmptyState
+            title={t("emptyTitle")}
+            description={t("emptyBody")}
+            action={
+              <button type="button" className="button-primary" onClick={openCreate}>
+                {t("addClient")}
+              </button>
+            }
+          />
         ) : (
           <>
             <p className="muted">{t("resultCount", { count: filtered.length })}</p>
@@ -375,182 +463,185 @@ export default function ClientsPage() {
         )}
       </section>
 
-      <Modal open={open} title={t("inviteClient")} onClose={() => setOpen(false)}>
-        <form className="stack" onSubmit={onSubmit}>
-          <label>
-            {t("legalName")}
-            <input
-              value={form.legalName}
-              onChange={(e) => setForm({ ...form, legalName: e.target.value })}
-              required
-            />
-          </label>
-          <label>
-            {t("operatingName")}
-            <input
-              value={form.operatingName}
-              onChange={(e) => setForm({ ...form, operatingName: e.target.value })}
-            />
-          </label>
-          <label>
-            {t("province")}
-            <select
-              value={form.provinceCode}
-              onChange={(e) => setForm({ ...form, provinceCode: e.target.value })}
-            >
-              {PROVINCES.map((p) => (
-                <option key={p.code} value={p.code}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            {tCompany("businessNumber")}
-            <input
-              value={form.businessNumber}
-              onChange={(e) => setForm({ ...form, businessNumber: e.target.value })}
-            />
-          </label>
-          <label>
-            {tWizard("craPayrollAccount")}
-            <input
-              value={form.craPayrollAccount}
-              onChange={(e) => setForm({ ...form, craPayrollAccount: e.target.value })}
-            />
-          </label>
-          <label>
-            {tCompany("gstHstNumber")}
-            <input
-              value={form.gstHstNumber}
-              onChange={(e) => setForm({ ...form, gstHstNumber: e.target.value })}
-            />
-          </label>
-          <label>
-            {tCompany("wcbNumber")}
-            <input
-              value={form.wcbNumber}
-              onChange={(e) => setForm({ ...form, wcbNumber: e.target.value })}
-            />
-          </label>
-          <label>
-            {tWizard("addressLine1")}
-            <input
-              value={form.addressLine1}
-              onChange={(e) => setForm({ ...form, addressLine1: e.target.value })}
-            />
-          </label>
-          <label>
-            {tWizard("city")}
-            <input
-              value={form.city}
-              onChange={(e) => setForm({ ...form, city: e.target.value })}
-            />
-          </label>
-          <label>
-            {tWizard("postalCode")}
-            <input
-              value={form.postalCode}
-              onChange={(e) => setForm({ ...form, postalCode: e.target.value })}
-            />
-          </label>
-          <label>
-            {tWizard("mainPhone")}
-            <input
-              value={form.mainPhone}
-              onChange={(e) => setForm({ ...form, mainPhone: e.target.value })}
-            />
-          </label>
-          <label>
-            {tWizard("generalEmail")}
-            <input
-              type="email"
-              value={form.generalEmail}
-              onChange={(e) => setForm({ ...form, generalEmail: e.target.value })}
-            />
-          </label>
-          <label>
-            {t("primaryContactName")}
-            <input
-              value={form.primaryContactName}
-              onChange={(e) => setForm({ ...form, primaryContactName: e.target.value })}
-            />
-          </label>
-          <label>
-            {tWizard("payrollContactName")}
-            <input
-              value={form.payrollContactName}
-              onChange={(e) => setForm({ ...form, payrollContactName: e.target.value })}
-            />
-          </label>
-          <label>
-            {tWizard("payrollContactEmail")}
-            <input
-              type="email"
-              value={form.payrollContactEmail}
-              onChange={(e) => setForm({ ...form, payrollContactEmail: e.target.value })}
-            />
-          </label>
-          <label>
-            {tCompany("payrollContactPhone")}
-            <input
-              value={form.payrollContactPhone}
-              onChange={(e) => setForm({ ...form, payrollContactPhone: e.target.value })}
-            />
-          </label>
-          <label>
-            {tWizard("payrollFrequency")}
-            <select
-              value={form.payrollFrequency}
-              onChange={(e) => setForm({ ...form, payrollFrequency: e.target.value })}
-            >
-              <option value="">—</option>
-              {PAYROLL_FREQUENCIES.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {tOptions(opt.labelKey)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            {tWizard("defaultPaymentMethod")}
-            <select
-              value={form.paymentMethod}
-              onChange={(e) => setForm({ ...form, paymentMethod: e.target.value })}
-            >
-              <option value="">—</option>
-              {PAYMENT_METHODS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {tOptions(opt.labelKey)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            {tWizard("remittanceFrequency")}
-            <select
-              value={form.remittanceFrequency}
-              onChange={(e) => setForm({ ...form, remittanceFrequency: e.target.value })}
-            >
-              <option value="">—</option>
-              {REMITTANCE_FREQUENCIES.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {tOptions(opt.labelKey)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            {t("inviteEmail")}
-            <input
-              type="email"
-              value={form.inviteEmail}
-              onChange={(e) => setForm({ ...form, inviteEmail: e.target.value })}
-            />
-          </label>
+      <Modal
+        open={createOpen}
+        title={t("addClient")}
+        onClose={() => setCreateOpen(false)}
+        closeLabel={tCommon("close")}
+        className="modal-panel--md"
+      >
+        <form className="stack" onSubmit={onCreateSubmit}>
+          <fieldset className="form-fieldset stack">
+            <legend>{t("sectionCompany")}</legend>
+            <div className="form-grid">
+              <label>
+                {t("legalName")}
+                <input
+                  value={form.legalName}
+                  onChange={(e) => setForm({ ...form, legalName: e.target.value })}
+                  required
+                />
+              </label>
+              <label>
+                {t("operatingName")}
+                <input
+                  value={form.operatingName}
+                  onChange={(e) => setForm({ ...form, operatingName: e.target.value })}
+                />
+              </label>
+              <label>
+                {t("province")}
+                <select
+                  value={form.provinceCode}
+                  onChange={(e) => setForm({ ...form, provinceCode: e.target.value })}
+                >
+                  {PROVINCES.map((p) => (
+                    <option key={p.code} value={p.code}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          </fieldset>
+
+          <fieldset className="form-fieldset stack">
+            <legend>{t("sectionPayrollAccounts")}</legend>
+            <div className="form-grid">
+              <label>
+                {tCompany("businessNumber")}
+                <input
+                  value={form.businessNumber}
+                  onChange={(e) => setForm({ ...form, businessNumber: e.target.value })}
+                />
+              </label>
+              <label>
+                {tWizard("craPayrollAccount")}
+                <input
+                  value={form.craPayrollAccount}
+                  onChange={(e) => setForm({ ...form, craPayrollAccount: e.target.value })}
+                />
+              </label>
+              <label>
+                {tCompany("gstHstNumber")}
+                <input
+                  value={form.gstHstNumber}
+                  onChange={(e) => setForm({ ...form, gstHstNumber: e.target.value })}
+                />
+              </label>
+              <label>
+                {tCompany("wcbNumber")}
+                <input
+                  value={form.wcbNumber}
+                  onChange={(e) => setForm({ ...form, wcbNumber: e.target.value })}
+                />
+              </label>
+            </div>
+          </fieldset>
+
+          <fieldset className="form-fieldset stack">
+            <legend>{t("sectionContact")}</legend>
+            <div className="form-grid">
+              <label>
+                {tWizard("addressLine1")}
+                <input
+                  value={form.addressLine1}
+                  onChange={(e) => setForm({ ...form, addressLine1: e.target.value })}
+                />
+              </label>
+              <label>
+                {tWizard("city")}
+                <input
+                  value={form.city}
+                  onChange={(e) => setForm({ ...form, city: e.target.value })}
+                />
+              </label>
+              <label>
+                {tWizard("postalCode")}
+                <input
+                  value={form.postalCode}
+                  onChange={(e) => setForm({ ...form, postalCode: e.target.value })}
+                />
+              </label>
+              <label>
+                {tWizard("mainPhone")}
+                <input
+                  value={form.mainPhone}
+                  onChange={(e) => setForm({ ...form, mainPhone: e.target.value })}
+                />
+              </label>
+              <label>
+                {tWizard("generalEmail")}
+                <input
+                  type="email"
+                  value={form.generalEmail}
+                  onChange={(e) => setForm({ ...form, generalEmail: e.target.value })}
+                />
+              </label>
+              <label>
+                {t("primaryContactName")}
+                <input
+                  value={form.primaryContactName}
+                  onChange={(e) => setForm({ ...form, primaryContactName: e.target.value })}
+                />
+              </label>
+            </div>
+          </fieldset>
+
+          <fieldset className="form-fieldset stack">
+            <legend>{t("sectionInviteLater")}</legend>
+            <label>
+              {t("inviteEmail")}
+              <input
+                type="email"
+                value={form.inviteEmail}
+                onChange={(e) => setForm({ ...form, inviteEmail: e.target.value })}
+              />
+              <p className="muted field-hint">{t("inviteLaterHint")}</p>
+            </label>
+          </fieldset>
+
           {error ? <p className="field-error">{error}</p> : null}
           <button type="submit" className="button-primary">
             {t("createClient")}
+          </button>
+        </form>
+      </Modal>
+
+      <Modal
+        open={inviteOpen}
+        title={t("inviteExistingClient")}
+        onClose={() => setInviteOpen(false)}
+        closeLabel={tCommon("close")}
+      >
+        <form className="stack" onSubmit={onInviteSubmit}>
+          <label>
+            {t("inviteSelectClient")}
+            <select
+              value={inviteCompanyId}
+              onChange={(e) => setInviteCompanyId(e.target.value)}
+              required
+            >
+              <option value="">{t("inviteSelectClientPlaceholder")}</option>
+              {clients.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.legalName}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            {t("inviteEmailRequired")}
+            <input
+              type="email"
+              value={inviteEmailOnly}
+              onChange={(e) => setInviteEmailOnly(e.target.value)}
+              required
+            />
+          </label>
+          {inviteError ? <p className="field-error">{inviteError}</p> : null}
+          <button type="submit" className="button-primary" disabled={clients.length === 0}>
+            {t("sendInvite")}
           </button>
         </form>
       </Modal>

@@ -16,7 +16,12 @@ import {
   normalizeTransit,
 } from "@/lib/canada/banking";
 import { isValidCanadianPostalCode, normalizePostalCode } from "@/lib/canada/cra";
-import { encryptSin, isValidCanadianSin, normalizeSinDigits } from "@/lib/canada/sin";
+import {
+  canStoreSin,
+  isPlaceholderOrTemporarySin,
+  normalizeSinDigits,
+} from "@/lib/canada/sin";
+import { encryptSin } from "@/lib/canada/sin-crypto";
 import { prisma } from "@/lib/prisma";
 
 export const WIZARD_STEPS = [
@@ -178,16 +183,27 @@ export async function applyWizardStep(
       emergencyContactRelation: p.emergencyContactRelation,
     });
     if (p.sin?.trim()) {
-      const digits = normalizeSinDigits(p.sin);
-      if (!isValidCanadianSin(digits)) {
-        return { ok: false as const, error: "Invalid SIN." };
+      const raw = p.sin.trim();
+      if (!canStoreSin(raw)) {
+        return { ok: false as const, error: "Invalid SIN format." };
       }
-      const encrypted = encryptSin(digits);
-      Object.assign(employeeUpdate, {
-        sinCiphertext: encrypted.sinCiphertext,
-        sinLast3: encrypted.sinLast3,
-        sinHash: encrypted.sinHash,
-      });
+      const digits = normalizeSinDigits(raw);
+      if (digits.length === 9) {
+        const encrypted = encryptSin(digits, { allowTemporary: true });
+        Object.assign(employeeUpdate, {
+          sinCiphertext: encrypted.sinCiphertext,
+          sinLast3: encrypted.sinLast3,
+          sinHash: encrypted.sinHash,
+          sinNeedsVerification: encrypted.sinNeedsVerification,
+        });
+      } else if (isPlaceholderOrTemporarySin(raw)) {
+        Object.assign(employeeUpdate, {
+          sinCiphertext: null,
+          sinLast3: null,
+          sinHash: null,
+          sinNeedsVerification: true,
+        });
+      }
     }
   }
 
@@ -381,14 +397,18 @@ export function validateFinalizeRequired(employee: Employee & {
   banking?: { accountCiphertext: string | null } | null;
 }) {
   const errors: string[] = [];
+  const warnings: string[] = [];
   if (!employee.firstName?.trim()) errors.push("First name is required.");
   if (!employee.lastName?.trim()) errors.push("Last name is required.");
-  if (!employee.sinCiphertext && !employee.taxProfile?.sinMasked) {
-    errors.push("SIN is required.");
-  }
   if (!employee.hireDate) errors.push("Hire date is required.");
   if (!employee.positionTitle?.trim()) errors.push("Position is required.");
-  return errors;
+  // SIN is not a hard blocker — employers often hire before SIN is issued.
+  if (!employee.sinCiphertext && !employee.taxProfile?.sinMasked) {
+    warnings.push("SIN requires verification before year-end filing.");
+  } else if ((employee as { sinNeedsVerification?: boolean }).sinNeedsVerification) {
+    warnings.push("SIN requires verification before year-end filing.");
+  }
+  return { errors, warnings };
 }
 
 export async function finalizeEmployee(employeeId: string) {
@@ -398,9 +418,9 @@ export async function finalizeEmployee(employeeId: string) {
   });
   if (!employee) return { ok: false as const, error: "Employee not found." };
 
-  const errors = validateFinalizeRequired(employee);
+  const { errors, warnings } = validateFinalizeRequired(employee);
   if (errors.length) {
-    return { ok: false as const, error: errors.join(" "), errors };
+    return { ok: false as const, error: errors.join(" "), errors, warnings };
   }
 
   const status =
@@ -452,5 +472,5 @@ export async function finalizeEmployee(employeeId: string) {
     }
   });
 
-  return { ok: true as const };
+  return { ok: true as const, warnings };
 }

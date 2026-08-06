@@ -51,5 +51,8 @@ export async function POST(request: Request, context: RouteContext) {
     ...requestMeta(request),
   });
 
-  return jsonOk({ employee: serializeEmployeeDetail(employee!) });
+  return jsonOk({
+    employee: serializeEmployeeDetail(employee!),
+    warnings: result.warnings || [],
+  });
 }

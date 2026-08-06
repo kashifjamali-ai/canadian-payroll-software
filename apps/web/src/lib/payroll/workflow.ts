@@ -488,6 +488,7 @@ export function serializePayrollItem(item: {
   otherIncome: unknown;
   deductionAmount: unknown;
   benefitAmount: unknown;
+  lineItems?: unknown;
   grossPreview: unknown;
   employee: {
     firstName: string;
@@ -533,6 +534,7 @@ export function serializePayrollItem(item: {
     otherIncome: Number(item.otherIncome),
     deductionAmount: Number(item.deductionAmount),
     benefitAmount: Number(item.benefitAmount),
+    lineItems: Array.isArray(item.lineItems) ? item.lineItems : [],
     grossPreview: item.grossPreview ? Number(item.grossPreview) : null,
   };
 }
