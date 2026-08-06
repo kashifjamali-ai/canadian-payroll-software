@@ -27,7 +27,8 @@
     "notifications": "ਸੂਚਨਾਵਾਂ",
     "accountantViewLabel": "ਲੇਖਾਕਾਰ ਕਲਾਇੰਟ ਸੰਦਰਭ",
     "accountantViewBanner": "ਲੇਖਾਕਾਰ ਦਰਿਸ਼: ਤੁਸੀਂ {client} ਵਿੱਚ ਕੰਮ ਕਰ ਰਹੇ ਹੋ",
-    "backToAccountantPortal": "ਲੇਖਾਕਾਰ ਪੋਰਟਲ ਵੱਲ"
+    "backToAccountantPortal": "ਲੇਖਾਕਾਰ ਪੋਰਟਲ ਵੱਲ",
+    "skipToContent": "Skip to main content"
   },
   "auth": {
     "login": "ਲਾਗਇਨ",
@@ -320,7 +321,15 @@
     "accept": "ਸੱਦਾ ਸਵੀਕਾਰ ਕਰੋ",
     "accepted": "ਸੱਦਾ ਸਵੀਕਾਰ ਹੋ ਗਿਆ।",
     "acceptFailed": "ਸੱਦਾ ਸਵੀਕਾਰ ਨਹੀਂ ਹੋ ਸਕਿਆ।",
-    "invalid": "ਸੱਦਾ ਅਵੈਧ ਜਾਂ ਮਿਆਦ ਖਤਮ ਹੋ ਚੁੱਕਾ ਹੈ।"
+    "invalid": "ਸੱਦਾ ਅਵੈਧ ਜਾਂ ਮਿਆਦ ਖਤਮ ਹੋ ਚੁੱਕਾ ਹੈ।",
+    "organizationLabel": "Organization",
+    "companyLabel": "Company",
+    "clientsLabel": "Assigned clients",
+    "roleLabel": "Role",
+    "signInHint": "Sign in with the invited email address before accepting.",
+    "mustSignIn": "Sign in or create an account with the invited email, then accept again.",
+    "goToLogin": "Sign in",
+    "goToRegister": "Create account"
   },
   "payrollQueue": {
     "title": "ਪੇਰੋਲ ਕਤਾਰ",
@@ -425,7 +434,8 @@
       "vacation": "ਛੁੱਟੀ",
       "documents": "ਦਸਤਾਵੇਜ਼",
       "review": "ਸਮੀਖਿਆ"
-    }
+    },
+    "sinPlaceholder": "123 456 789"
   },
   "employeeDetail": {
     "loading": "ਕਰਮਚਾਰੀ ਲੋਡ ਹੋ ਰਿਹਾ ਹੈ…",
@@ -615,7 +625,9 @@
     "expand": "ਖੋਲ੍ਹੋ",
     "collapse": "ਸਮੇਟੋ",
     "selectEmployee": "ਕਰਮਚਾਰੀ ਚੁਣੋ",
-    "searchEmployees": "ਕਰਮਚਾਰੀ ਖੋਜੋ"
+    "searchEmployees": "ਕਰਮਚਾਰੀ ਖੋਜੋ",
+    "selectToValidate": "Select one or more employees to validate.",
+    "clearSelection": "Clear selection"
   },
   "payrollReview": {
     "title": "ਸਮੀਖਿਆ ਅਤੇ ਮਨਜ਼ੂਰੀ",
@@ -914,7 +926,14 @@
     "name": "ਨਾਮ",
     "noClients": "ਕੋਈ ਕਲਾਇੰਟ ਨਿਰਧਾਰਤ ਨਹੀਂ",
     "selectClients": "ਉਹ ਕਲਾਇੰਟ ਚੁਣੋ ਜਿਨ੍ਹਾਂ ਤੱਕ ਇਸ ਉਪਭੋਗਤਾ ਦੀ ਪਹੁੰਚ ਹੋਵੇ",
-    "firmWideNote": "ਪ੍ਰਸ਼ਾਸਕ ਫਰਮ ਸੈਟਿੰਗਾਂ ਪ੍ਰਬੰਧਿਤ ਕਰ ਸਕਦੇ ਹਨ। ਪੇਰੋਲ ਕੰਮ ਲਈ ਕਲਾਇੰਟ ਨਿਰਧਾਰਤ ਕਰੋ।"
+    "firmWideNote": "ਪ੍ਰਸ਼ਾਸਕ ਫਰਮ ਸੈਟਿੰਗਾਂ ਪ੍ਰਬੰਧਿਤ ਕਰ ਸਕਦੇ ਹਨ। ਪੇਰੋਲ ਕੰਮ ਲਈ ਕਲਾਇੰਟ ਨਿਰਧਾਰਤ ਕਰੋ।",
+    "pendingStatus": "Pending",
+    "noPending": "No pending firm invitations.",
+    "assignAtInvite": "Client access (optional)",
+    "assignmentsSaved": "Assignments saved.",
+    "accessRemoved": "Client access removed.",
+    "confirmRemove": "Remove all client assignments for this user?",
+    "noClientsAvailable": "Add clients in the Client Directory before assigning access."
   },
   "payrollAction": {
     "title": "ਪੇਰੋਲ ਐਕਸ਼ਨ ਸੈਂਟਰ",
@@ -939,5 +958,11 @@
     "confidenceNote": "ਕੁੱਲ ਰਕਮ ਝਲਕ ਹੈ। ਨੈੱਟ ਤਨਖਾਹ ਅਤੇ ਕਾਨੂੰਨੀ ਰਕਮਾਂ ਪੇਰੋਲ ਇੰਜਣ ਉਪਲਬਧ ਹੋਣ ਤੇ ਦਿਖਣਗੀਆਂ।",
     "noBlocking": "ਕੋਈ ਰੋਕਣ ਵਾਲੀ ਗਲਤੀ ਨਹੀਂ।",
     "lockedExplain": "ਇਹ ਪੇਰੋਲ ਲਾਕ ਹੈ ਅਤੇ ਸੋਧਿਆ ਨਹੀਂ ਜਾ ਸਕਦਾ।"
+  },
+  "common": {
+    "close": "Close",
+    "cancel": "Cancel",
+    "save": "Save",
+    "loading": "Loading…"
   }
 }

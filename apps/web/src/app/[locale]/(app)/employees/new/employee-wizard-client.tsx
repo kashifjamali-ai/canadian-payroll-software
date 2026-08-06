@@ -284,10 +284,14 @@ export function EmployeeWizardClient({ resumeId }: { resumeId?: string }) {
               <input
                 value={String(form.sin ?? "")}
                 onChange={(e) => setField("sin", e.target.value)}
-                placeholder="XXX XXX XXX"
+                placeholder={t("sinPlaceholder")}
+                inputMode="numeric"
                 autoComplete="off"
+                aria-describedby="wizard-sin-hint"
               />
-              <span className="field-hint">{t("sinHint")}</span>
+              <span id="wizard-sin-hint" className="field-hint">
+                {t("sinHint")}
+              </span>
             </label>
             <label>
               {t("email")}

@@ -27,7 +27,14 @@
     "notifications": "Notifications",
     "accountantViewLabel": "Accountant client context",
     "accountantViewBanner": "Accountant View: You are working inside {client}",
-    "backToAccountantPortal": "Back to Accountant Portal"
+    "backToAccountantPortal": "Back to Accountant Portal",
+    "skipToContent": "Skip to main content"
+  },
+  "common": {
+    "close": "Close",
+    "cancel": "Cancel",
+    "save": "Save",
+    "loading": "Loading…"
   },
   "auth": {
     "login": "Login",
@@ -320,7 +327,15 @@
     "accept": "Accept invitation",
     "accepted": "Invitation accepted.",
     "acceptFailed": "Unable to accept invitation.",
-    "invalid": "Invitation is invalid or expired."
+    "invalid": "Invitation is invalid or expired.",
+    "organizationLabel": "Organization",
+    "companyLabel": "Company",
+    "clientsLabel": "Assigned clients",
+    "roleLabel": "Role",
+    "signInHint": "Sign in with the invited email address before accepting.",
+    "mustSignIn": "Sign in or create an account with the invited email, then accept again.",
+    "goToLogin": "Sign in",
+    "goToRegister": "Create account"
   },
   "payrollQueue": {
     "title": "Payroll Queue",
@@ -388,6 +403,7 @@
     "firstName": "First name",
     "lastName": "Last name",
     "sin": "SIN",
+    "sinPlaceholder": "123 456 789",
     "sinHint": "Stored encrypted. Only masked value shown after save.",
     "email": "Email",
     "province": "Province",
@@ -615,7 +631,9 @@
     "expand": "Expand",
     "collapse": "Collapse",
     "selectEmployee": "Select employee",
-    "searchEmployees": "Search employees"
+    "searchEmployees": "Search employees",
+    "selectToValidate": "Select one or more employees to validate.",
+    "clearSelection": "Clear selection"
   },
   "payrollReview": {
     "title": "Review and approve",
@@ -900,12 +918,18 @@
     "clients": "Assigned clients",
     "actions": "Actions",
     "pending": "Pending invitations",
+    "pendingStatus": "Pending",
+    "noPending": "No pending firm invitations.",
     "activeUsers": "Active users",
     "resend": "Resend invitation",
     "cancel": "Cancel invitation",
     "assignClients": "Assign clients",
+    "assignAtInvite": "Client access (optional)",
     "saveAssignments": "Save assignments",
-    "removeAccess": "Remove access",
+    "assignmentsSaved": "Assignments saved.",
+    "removeAccess": "Remove client access",
+    "accessRemoved": "Client access removed.",
+    "confirmRemove": "Remove all client assignments for this user?",
     "inviteSent": "Invitation sent.",
     "inviteFailed": "Unable to send invitation.",
     "empty": "No accountant users yet.",
@@ -913,6 +937,7 @@
     "loading": "Loading…",
     "name": "Name",
     "noClients": "No clients assigned",
+    "noClientsAvailable": "Add clients in the Client Directory before assigning access.",
     "selectClients": "Select clients this user can access",
     "firmWideNote": "Administrators can manage firm settings. Assign clients for payroll work."
   },

@@ -302,6 +302,10 @@ model Invitation {
   companyId      String?
   orgRole        OrgRole?
   companyRole    CompanyRole?
+  /// EMPLOYER_USER | ACCOUNTANT_ACCESS | FIRM_USER
+  purpose        String?
+  /// JSON string[] of company IDs for firm invites (client assignment at invite time)
+  assignedClientIds Json?
   tokenHash      String           @unique
   status         InvitationStatus @default(PENDING)
   expiresAt      DateTime

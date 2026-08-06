@@ -27,7 +27,8 @@
     "notifications": "通知",
     "accountantViewLabel": "会计师客户上下文",
     "accountantViewBanner": "会计师视图：您正在 {client} 内工作",
-    "backToAccountantPortal": "返回会计师门户"
+    "backToAccountantPortal": "返回会计师门户",
+    "skipToContent": "Skip to main content"
   },
   "auth": {
     "login": "登录",
@@ -320,7 +321,15 @@
     "accept": "接受邀请",
     "accepted": "邀请已接受。",
     "acceptFailed": "无法接受邀请。",
-    "invalid": "邀请无效或已过期。"
+    "invalid": "邀请无效或已过期。",
+    "organizationLabel": "Organization",
+    "companyLabel": "Company",
+    "clientsLabel": "Assigned clients",
+    "roleLabel": "Role",
+    "signInHint": "Sign in with the invited email address before accepting.",
+    "mustSignIn": "Sign in or create an account with the invited email, then accept again.",
+    "goToLogin": "Sign in",
+    "goToRegister": "Create account"
   },
   "payrollQueue": {
     "title": "工资队列",
@@ -425,7 +434,8 @@
       "vacation": "休假",
       "documents": "文档",
       "review": "审核"
-    }
+    },
+    "sinPlaceholder": "123 456 789"
   },
   "employeeDetail": {
     "loading": "正在加载员工…",
@@ -615,7 +625,9 @@
     "expand": "Expand",
     "collapse": "Collapse",
     "selectEmployee": "Select employee",
-    "searchEmployees": "Search employees"
+    "searchEmployees": "Search employees",
+    "selectToValidate": "Select one or more employees to validate.",
+    "clearSelection": "Clear selection"
   },
   "payrollReview": {
     "title": "审核并批准",
@@ -914,7 +926,14 @@
     "name": "Name",
     "noClients": "No clients assigned",
     "selectClients": "Select clients this user can access",
-    "firmWideNote": "Administrators can manage firm settings. Assign clients for payroll work."
+    "firmWideNote": "Administrators can manage firm settings. Assign clients for payroll work.",
+    "pendingStatus": "Pending",
+    "noPending": "No pending firm invitations.",
+    "assignAtInvite": "Client access (optional)",
+    "assignmentsSaved": "Assignments saved.",
+    "accessRemoved": "Client access removed.",
+    "confirmRemove": "Remove all client assignments for this user?",
+    "noClientsAvailable": "Add clients in the Client Directory before assigning access."
   },
   "payrollAction": {
     "title": "Payroll Action Center",
@@ -939,5 +958,11 @@
     "confidenceNote": "Gross is a preview. Net pay and statutory amounts appear when the payroll engine is available.",
     "noBlocking": "No blocking errors.",
     "lockedExplain": "This payroll is locked and cannot be edited."
+  },
+  "common": {
+    "close": "Close",
+    "cancel": "Cancel",
+    "save": "Save",
+    "loading": "Loading…"
   }
 }

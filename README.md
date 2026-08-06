@@ -3,7 +3,7 @@
 **WageHub** is a Canadian payroll, HR and workforce management platform by **FigureTax**.
 
 Website (future): https://wagehub.ca  
-Current status: **local development only** on Windows (localhost). No cloud deployment. Sprint 1 accepted; Sprint 2 completion milestone implemented and ready for acceptance.
+Current status: **local development only** on Windows (localhost). No cloud deployment. Sprint 1 accepted; Sprint 2 baseline (`794ca4a`) plus correction sequence on branch `sprint-2` — see `docs/sprint2-acceptance.md`.
 
 ## Stack
 
@@ -76,6 +76,7 @@ Open http://localhost:3000
 | `npm run i18n:check` | Fail if translation keys mismatch |
 | `npm run prisma:migrate` | Apply Prisma migrations |
 | `npm run test:sprint2` | Sprint 2 automated acceptance checks |
+| Docs | `docs/sprint2-test-matrix.md`, `docs/sprint2-acceptance.md` |
 
 ## Authentication & tenancy (Sprint 2)
 

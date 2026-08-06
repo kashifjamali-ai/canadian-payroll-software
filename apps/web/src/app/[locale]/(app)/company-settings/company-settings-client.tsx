@@ -57,6 +57,7 @@ type Invitation = {
   status: string;
   companyRole: string | null;
   target: string;
+  purpose?: string | null;
   expiresAt: string;
 };
 
@@ -164,7 +165,11 @@ export function CompanySettingsClient({
     if (response.ok) setMessage(t("saved"));
   }
 
-  async function sendInvite(event: FormEvent, roles: readonly { readonly value: CompanyRole; readonly key: string }[]) {
+  async function sendInvite(
+    event: FormEvent,
+    roles: readonly { readonly value: CompanyRole; readonly key: string }[],
+    purpose: "EMPLOYER_USER" | "ACCOUNTANT_ACCESS",
+  ) {
     event.preventDefault();
     setError(null);
     setMessage(null);
@@ -174,6 +179,7 @@ export function CompanySettingsClient({
         email: inviteEmail,
         target: "COMPANY",
         companyRole: inviteRole,
+        purpose,
       }),
     });
     const data = await response.json();
@@ -187,6 +193,20 @@ export function CompanySettingsClient({
     loadInvitations();
   }
 
+  function invitationsForTab(purpose: "EMPLOYER_USER" | "ACCOUNTANT_ACCESS") {
+    return invitations.filter((inv) => {
+      if (inv.target !== "COMPANY" || inv.status !== "PENDING") return false;
+      if (inv.purpose === purpose) return true;
+      // Legacy invites without purpose: treat non-admin as accountant access candidates
+      if (!inv.purpose) {
+        return purpose === "EMPLOYER_USER"
+          ? inv.companyRole === "COMPANY_ADMIN" || !inv.companyRole
+          : inv.companyRole !== "COMPANY_ADMIN";
+      }
+      return false;
+    });
+  }
+
   async function resend(id: string) {
     await apiFetch(`/api/invitations/${id}/resend`, { method: "POST", body: "{}" });
     loadInvitations();
@@ -197,8 +217,9 @@ export function CompanySettingsClient({
     loadInvitations();
   }
 
-  function renderInvitationsTable() {
-    if (invitations.length === 0) {
+  function renderInvitationsTable(purpose: "EMPLOYER_USER" | "ACCOUNTANT_ACCESS") {
+    const rows = invitationsForTab(purpose);
+    if (rows.length === 0) {
       return <p className="muted">{t("noPendingInvites")}</p>;
     }
     return (
@@ -213,7 +234,7 @@ export function CompanySettingsClient({
             </tr>
           </thead>
           <tbody>
-            {invitations.map((inv) => (
+            {rows.map((inv) => (
               <tr key={inv.id}>
                 <td>{inv.email}</td>
                 <td>{friendlyCompanyRole(inv.companyRole)}</td>
@@ -238,12 +259,13 @@ export function CompanySettingsClient({
 
   function renderInviteForm(
     roles: readonly { readonly value: CompanyRole; readonly key: string }[],
+    purpose: "EMPLOYER_USER" | "ACCOUNTANT_ACCESS",
   ) {
     return (
       <form
         className="stack"
         onSubmit={(e) => {
-          void sendInvite(e, roles);
+          void sendInvite(e, roles, purpose);
         }}
       >
         <label>
@@ -513,9 +535,9 @@ export function CompanySettingsClient({
         <section className="card stack">
           <h2>{t("usersAccess")}</h2>
           <p className="muted">{t("usersAccessNote")}</p>
-          {renderInviteForm(COMPANY_INVITE_ROLE_OPTIONS)}
+          {renderInviteForm(COMPANY_INVITE_ROLE_OPTIONS, "EMPLOYER_USER")}
           <h3>{t("pendingInvites")}</h3>
-          {renderInvitationsTable()}
+          {renderInvitationsTable("EMPLOYER_USER")}
         </section>
       ) : null}
 
@@ -523,9 +545,9 @@ export function CompanySettingsClient({
         <section className="card stack">
           <h2>{t("tabs.accountantAccess")}</h2>
           <p className="muted">{t("accountantAccessNote")}</p>
-          {renderInviteForm(ACCOUNTANT_ACCESS_ROLE_OPTIONS)}
+          {renderInviteForm(ACCOUNTANT_ACCESS_ROLE_OPTIONS, "ACCOUNTANT_ACCESS")}
           <h3>{t("pendingInvites")}</h3>
-          {renderInvitationsTable()}
+          {renderInvitationsTable("ACCOUNTANT_ACCESS")}
         </section>
       ) : null}
     </div>

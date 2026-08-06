@@ -25,6 +25,7 @@ type Invitation = {
   email: string;
   status: string;
   orgRole: string | null;
+  clientIds?: string[];
   expiresAt: string;
 };
 
@@ -33,7 +34,7 @@ type ClientOption = { id: string; legalName: string };
 export default function AccountantUsersPage() {
   const t = useTranslations("accountantUsers");
   const tRoles = useTranslations("roles");
-  const tInv = useTranslations("invitations");
+  const tCommon = useTranslations("common");
   const [members, setMembers] = useState<Member[]>([]);
   const [invitations, setInvitations] = useState<Invitation[]>([]);
   const [clients, setClients] = useState<ClientOption[]>([]);
@@ -41,8 +42,10 @@ export default function AccountantUsersPage() {
   const [inviteOpen, setInviteOpen] = useState(false);
   const [assignMember, setAssignMember] = useState<Member | null>(null);
   const [selectedClients, setSelectedClients] = useState<string[]>([]);
+  const [inviteClients, setInviteClients] = useState<string[]>([]);
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<OrgRole>(OrgRole.ORG_STAFF);
+  const [memberRole, setMemberRole] = useState<OrgRole>(OrgRole.ORG_STAFF);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -57,8 +60,9 @@ export default function AccountantUsersPage() {
         setMembers(mem.members || []);
         setInvitations(
           (inv.invitations || []).filter(
-            (i: Invitation & { target?: string }) =>
-              i.status === "PENDING" && i.target === "ORGANIZATION",
+            (i: Invitation & { target?: string; purpose?: string }) =>
+              i.status === "PENDING" &&
+              (i.target === "ORGANIZATION" || i.purpose === "FIRM_USER"),
           ),
         );
         setClients(
@@ -85,6 +89,8 @@ export default function AccountantUsersPage() {
         email,
         target: "ORGANIZATION",
         orgRole: role,
+        purpose: "FIRM_USER",
+        clientIds: inviteClients,
       }),
     });
     const data = await response.json();
@@ -95,6 +101,7 @@ export default function AccountantUsersPage() {
     setMessage(t("inviteSent"));
     setInviteOpen(false);
     setEmail("");
+    setInviteClients([]);
     load();
   }
 
@@ -111,6 +118,7 @@ export default function AccountantUsersPage() {
   function openAssign(member: Member) {
     setAssignMember(member);
     setSelectedClients(member.clients.map((c) => c.id));
+    setMemberRole((member.role as OrgRole) || OrgRole.ORG_STAFF);
   }
 
   async function saveAssignments() {
@@ -121,6 +129,7 @@ export default function AccountantUsersPage() {
       body: JSON.stringify({
         membershipId: assignMember.membershipId,
         clientIds: selectedClients,
+        role: memberRole,
       }),
     });
     if (!response.ok) {
@@ -129,6 +138,26 @@ export default function AccountantUsersPage() {
       return;
     }
     setAssignMember(null);
+    setMessage(t("assignmentsSaved"));
+    load();
+  }
+
+  async function removeAccess(member: Member) {
+    if (!window.confirm(t("confirmRemove"))) return;
+    setError(null);
+    const response = await apiFetch("/api/organization/members", {
+      method: "PATCH",
+      body: JSON.stringify({
+        membershipId: member.membershipId,
+        clientIds: [],
+      }),
+    });
+    if (!response.ok) {
+      const data = await response.json();
+      setError(data.error || t("inviteFailed"));
+      return;
+    }
+    setMessage(t("accessRemoved"));
     load();
   }
 
@@ -138,6 +167,13 @@ export default function AccountantUsersPage() {
     } catch {
       return key;
     }
+  }
+
+  function clientNames(ids: string[] | undefined) {
+    if (!ids?.length) return t("noClients");
+    return ids
+      .map((id) => clients.find((c) => c.id === id)?.legalName || id)
+      .join(", ");
   }
 
   if (loading) return <p className="muted">{t("loading")}</p>;
@@ -164,7 +200,7 @@ export default function AccountantUsersPage() {
       <section className="card stack">
         <h2>{t("pending")}</h2>
         {invitations.length === 0 ? (
-          <p className="muted">{tInv("invalid") === "Invitation is invalid or expired." ? "—" : "—"}</p>
+          <p className="muted">{t("noPending")}</p>
         ) : (
           <div className="table-wrap">
             <table className="data-table">
@@ -172,6 +208,7 @@ export default function AccountantUsersPage() {
                 <tr>
                   <th>{t("email")}</th>
                   <th>{t("role")}</th>
+                  <th>{t("clients")}</th>
                   <th>{t("status")}</th>
                   <th>{t("actions")}</th>
                 </tr>
@@ -187,8 +224,9 @@ export default function AccountantUsersPage() {
                           ? roleLabel("reportsOnly")
                           : roleLabel("payrollAdmin")}
                     </td>
+                    <td>{clientNames(inv.clientIds)}</td>
                     <td>
-                      <StatusBadge label={inv.status === "PENDING" ? "Pending" : inv.status} tone="warn" />
+                      <StatusBadge label={t("pendingStatus")} tone="warn" />
                     </td>
                     <td className="table-actions">
                       <button type="button" className="button-link" onClick={() => void resend(inv.id)}>
@@ -237,9 +275,16 @@ export default function AccountantUsersPage() {
                         ? m.clients.map((c) => c.legalName).join(", ")
                         : t("noClients")}
                     </td>
-                    <td>
+                    <td className="table-actions">
                       <button type="button" className="button-link" onClick={() => openAssign(m)}>
                         {t("assignClients")}
+                      </button>
+                      <button
+                        type="button"
+                        className="button-link"
+                        onClick={() => void removeAccess(m)}
+                      >
+                        {t("removeAccess")}
                       </button>
                     </td>
                   </tr>
@@ -251,7 +296,12 @@ export default function AccountantUsersPage() {
         <p className="muted">{t("firmWideNote")}</p>
       </section>
 
-      <Modal open={inviteOpen} title={t("invite")} onClose={() => setInviteOpen(false)}>
+      <Modal
+        open={inviteOpen}
+        title={t("invite")}
+        onClose={() => setInviteOpen(false)}
+        closeLabel={tCommon("close")}
+      >
         <form className="stack" onSubmit={invite}>
           <label>
             {t("email")}
@@ -272,6 +322,30 @@ export default function AccountantUsersPage() {
               ))}
             </select>
           </label>
+          <fieldset className="stack">
+            <legend>{t("assignAtInvite")}</legend>
+            <p className="muted">{t("selectClients")}</p>
+            {clients.length === 0 ? (
+              <p className="muted">{t("noClientsAvailable")}</p>
+            ) : (
+              clients.map((c) => (
+                <label key={c.id} className="checkbox-row">
+                  <input
+                    type="checkbox"
+                    checked={inviteClients.includes(c.id)}
+                    onChange={(e) => {
+                      setInviteClients((prev) =>
+                        e.target.checked
+                          ? [...prev, c.id]
+                          : prev.filter((id) => id !== c.id),
+                      );
+                    }}
+                  />
+                  {c.legalName}
+                </label>
+              ))
+            )}
+          </fieldset>
           <button type="submit" className="button-primary">
             {t("invite")}
           </button>
@@ -282,8 +356,22 @@ export default function AccountantUsersPage() {
         open={Boolean(assignMember)}
         title={t("assignClients")}
         onClose={() => setAssignMember(null)}
+        closeLabel={tCommon("close")}
       >
         <div className="stack">
+          <label>
+            {t("role")}
+            <select
+              value={memberRole}
+              onChange={(e) => setMemberRole(e.target.value as OrgRole)}
+            >
+              {FIRM_INVITE_ROLE_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {roleLabel(opt.key)}
+                </option>
+              ))}
+            </select>
+          </label>
           <p className="muted">{t("selectClients")}</p>
           {clients.map((c) => (
             <label key={c.id} className="checkbox-row">

@@ -122,7 +122,11 @@ export type ValidationIssue = {
   employeeName?: string;
 };
 
-export async function validatePayRunInternal(payRunId: string, companyId: string) {
+export async function validatePayRunInternal(
+  payRunId: string,
+  companyId: string,
+  options?: { employeeIds?: string[] },
+) {
   const payRun = await prisma.payRun.findFirst({
     where: { id: payRunId, companyId },
     include: {
@@ -133,27 +137,47 @@ export async function validatePayRunInternal(payRunId: string, companyId: string
     return { ok: false as const, errors: [{ code: "NOT_FOUND", message: "Pay run not found." }] };
   }
 
+  const scopeIds = options?.employeeIds?.length
+    ? new Set(options.employeeIds)
+    : null;
+  const scopedItems = scopeIds
+    ? payRun.items.filter((item) => scopeIds.has(item.employeeId))
+    : payRun.items;
+
   const errors: ValidationIssue[] = [];
   const warnings: ValidationIssue[] = [];
 
-  const activeCount = await prisma.employee.count({
-    where: { companyId, status: EmployeeStatus.ACTIVE, payrollActive: true, isDraft: false },
-  });
-  if (activeCount === 0) {
-    errors.push({ code: "NO_EMPLOYEES", message: "No active employees." });
+  if (!scopeIds) {
+    const activeCount = await prisma.employee.count({
+      where: { companyId, status: EmployeeStatus.ACTIVE, payrollActive: true, isDraft: false },
+    });
+    if (activeCount === 0) {
+      errors.push({ code: "NO_EMPLOYEES", message: "No active employees." });
+    }
   }
 
-  if (payRun.items.length === 0) {
-    errors.push({ code: "NO_ITEMS", message: "No payroll items — enter pay first." });
+  if (scopedItems.length === 0) {
+    errors.push({
+      code: "NO_ITEMS",
+      message: scopeIds
+        ? "No payroll items for the selected employees — enter pay first."
+        : "No payroll items — enter pay first.",
+    });
   }
 
-  const hasEarnings = payRun.items.some((item) => hasItemEarnings(item));
-  if (payRun.items.length > 0 && !hasEarnings) {
-    errors.push({ code: "EMPTY_EARNINGS", message: "All payroll items have zero earnings." });
+  const hasEarnings = scopedItems.some((item) => hasItemEarnings(item));
+  if (scopedItems.length > 0 && !hasEarnings) {
+    errors.push({
+      code: "EMPTY_EARNINGS",
+      message: scopeIds
+        ? "Selected employees have zero earnings."
+        : "All payroll items have zero earnings.",
+    });
   }
 
   const reviewWarnings = await collectReviewWarnings(payRunId, companyId);
   for (const w of reviewWarnings) {
+    if (scopeIds && w.employeeId && !scopeIds.has(w.employeeId)) continue;
     warnings.push({
       code: w.code,
       message: w.messageKey,

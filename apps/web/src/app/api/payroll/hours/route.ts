@@ -1,4 +1,4 @@
-import { EmployeeStatus, EmploymentType, PayRunStatus } from "@prisma/client";
+import { EmployeeStatus, PayRunStatus } from "@prisma/client";
 import { z } from "zod";
 import { requireCsrf } from "@/lib/api-guard";
 import { jsonError, jsonOk } from "@/lib/api";
@@ -26,6 +26,7 @@ const hoursItemSchema = z.object({
   sickHours: z.number().min(0).default(0),
   bonusAmount: z.number().min(0).default(0),
   commissionAmount: z.number().min(0).default(0),
+  vacationPayout: z.number().min(0).default(0),
   pieceUnits: z.number().min(0).default(0),
   miles: z.number().min(0).default(0),
   salaryPeriodAmount: z.number().min(0).optional().nullable(),
@@ -139,6 +140,7 @@ export async function POST(request: Request) {
       sickHours: item.sickHours,
       bonusAmount: item.bonusAmount,
       commissionAmount: item.commissionAmount,
+      vacationPayout: item.vacationPayout,
       expenseReimbursement: item.expenseReimbursement,
       otherIncome: item.otherIncome,
       deductionAmount: item.deductionAmount,
@@ -162,6 +164,7 @@ export async function POST(request: Request) {
         sickHours: item.sickHours,
         bonusAmount: item.bonusAmount,
         commissionAmount: item.commissionAmount,
+        vacationPayout: item.vacationPayout,
         pieceUnits: item.pieceUnits,
         miles: item.miles,
         salaryPeriodAmount: item.salaryPeriodAmount,
@@ -186,6 +189,7 @@ export async function POST(request: Request) {
         sickHours: item.sickHours,
         bonusAmount: item.bonusAmount,
         commissionAmount: item.commissionAmount,
+        vacationPayout: item.vacationPayout,
         pieceUnits: item.pieceUnits,
         miles: item.miles,
         salaryPeriodAmount: item.salaryPeriodAmount,

@@ -1,8 +1,10 @@
 "use client";
 
+import { useState } from "react";
 import { OrganizationType } from "@prisma/client";
 import { useTranslations } from "next-intl";
-import { Link, usePathname } from "@/i18n/navigation";
+import { Link, usePathname, useRouter } from "@/i18n/navigation";
+import { apiFetch } from "@/lib/auth/fetch";
 
 const EMPLOYER_NAV = [
   { href: "/dashboard", key: "dashboard" as const },
@@ -42,13 +44,21 @@ export function AppSidebar({
 }) {
   const t = useTranslations("nav");
   const pathname = usePathname();
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
   const isFirm = mode === OrganizationType.ACCOUNTING_FIRM;
-  const firmOnlyRoute =
-    pathname.startsWith("/clients") ||
-    pathname.startsWith("/accountant-users") ||
-    pathname.startsWith("/organization-settings");
-  // Firm chrome on firm routes; employer chrome when working inside a client elsewhere.
-  const clientMode = Boolean(isFirm && inClientWorkspace && clientName && !firmOnlyRoute);
+  // Portal mode is computed by AppShell; treat prop as authoritative.
+  const clientMode = Boolean(isFirm && inClientWorkspace && clientName);
+
+  async function backToFirm() {
+    setBusy(true);
+    await apiFetch("/api/companies/clear-active", {
+      method: "POST",
+      body: "{}",
+    });
+    router.push("/dashboard");
+    router.refresh();
+  }
   const items = !isFirm
     ? EMPLOYER_NAV
     : clientMode
@@ -97,9 +107,14 @@ export function AppSidebar({
       </nav>
       {clientMode ? (
         <div className="app-sidebar-footer">
-          <Link href="/clients" className="button-link">
+          <button
+            type="button"
+            className="button-link"
+            disabled={busy}
+            onClick={() => void backToFirm()}
+          >
             {t("backToAccountantPortal")}
-          </Link>
+          </button>
         </div>
       ) : null}
     </aside>

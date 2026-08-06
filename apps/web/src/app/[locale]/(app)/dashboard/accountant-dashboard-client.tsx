@@ -59,7 +59,7 @@ export function AccountantDashboardClient() {
     { key: "payrollsDue", label: t("payrollsDue"), href: "/clients", tone: "warn" },
     { key: "waitingForClientInput", label: t("waitingInput"), href: "/clients", tone: "warn" },
     { key: "missingCompanySetup", label: t("missingSetup"), href: "/clients", tone: "warn" },
-    { key: "pendingInvitations", label: t("pendingInvites"), href: "/clients", tone: "neutral" },
+    { key: "pendingInvitations", label: t("pendingInvites"), href: "/accountant-users", tone: "neutral" },
   ];
 
   function statusLabel(code: string) {

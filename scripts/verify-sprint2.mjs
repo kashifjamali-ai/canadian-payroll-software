@@ -631,11 +631,44 @@ async function main() {
   });
   !result.response.ok ? pass("cra-reject-bad-bn") : fail("cra-reject-bad-bn", "bad BN accepted");
 
+  // Vacation payout persistence + scoped validate
+  result = await api("/api/payroll/hours", {
+    method: "POST",
+    body: JSON.stringify({
+      items: [
+        {
+          employeeId: draftId,
+          regularHours: 40,
+          overtimeHours: 2,
+          vacationPayout: 125.5,
+          bonusAmount: 10,
+        },
+      ],
+    }),
+  });
+  result.response.ok
+    ? pass("payroll-hours-vacation-payout-save")
+    : fail("payroll-hours-vacation-payout-save", JSON.stringify(result.data));
+
+  result = await api("/api/payroll/hours");
+  const savedItem = (result.data.items || []).find((i) => i.employeeId === draftId);
+  Number(savedItem?.vacationPayout) === 125.5
+    ? pass("payroll-hours-vacation-payout-reload")
+    : fail("payroll-hours-vacation-payout-reload", JSON.stringify(savedItem));
+
+  result = await api("/api/payroll/validate", {
+    method: "POST",
+    body: JSON.stringify({ employeeIds: [draftId] }),
+  });
+  result.response.ok && result.data.scoped === true
+    ? pass("payroll-validate-selected")
+    : fail("payroll-validate-selected", JSON.stringify(result.data));
+
   // Payroll save and review redirect
   result = await api("/api/payroll/hours", {
     method: "POST",
     body: JSON.stringify({
-      items: [{ employeeId: draftId, regularHours: 40, overtimeHours: 2 }],
+      items: [{ employeeId: draftId, regularHours: 40, overtimeHours: 2, vacationPayout: 125.5 }],
       submitForReview: true,
     }),
   });
@@ -655,6 +688,53 @@ async function main() {
     !result.response.ok
       ? pass("tenant-isolation-accountant-employee")
       : fail("tenant-isolation-accountant-employee", "cross-org employee access");
+
+    // Firm invite with invite-time client assignment
+    const firmInviteEmail = `firm.invite.${stamp}@example.test`;
+    result = await api("/api/invitations", {
+      method: "POST",
+      body: JSON.stringify({
+        email: firmInviteEmail,
+        target: "ORGANIZATION",
+        orgRole: "ORG_STAFF",
+        purpose: "FIRM_USER",
+        clientIds: [clientId],
+      }),
+    });
+    result.response.ok
+      ? pass("firm-invite-with-clients")
+      : fail("firm-invite-with-clients", JSON.stringify(result.data));
+
+    result = await api("/api/invitations");
+    const firmInv = (result.data.invitations || []).find(
+      (i) => i.email === firmInviteEmail && i.status === "PENDING",
+    );
+    firmInv?.purpose === "FIRM_USER" &&
+    Array.isArray(firmInv.clientIds) &&
+    firmInv.clientIds.includes(clientId)
+      ? pass("firm-invite-clients-listed")
+      : fail("firm-invite-clients-listed", JSON.stringify(firmInv));
+
+    result = await api("/api/companies/clear-active", { method: "POST", body: "{}" });
+    result.response.ok
+      ? pass("clear-active-company")
+      : fail("clear-active-company", JSON.stringify(result.data));
+
+    // Accountant firm pages
+    for (const page of [
+      "/en-CA/clients",
+      "/en-CA/accountant-users",
+      "/en-CA/organization-settings",
+    ]) {
+      const response = await fetch(`${base}${page}`, {
+        headers: jar.size ? { Cookie: cookieHeader() } : {},
+        redirect: "manual",
+      });
+      storeCookies(response);
+      response.status >= 200 && response.status < 400
+        ? pass(`page:${page}`)
+        : fail(`page:${page}`, `status=${response.status}`);
+    }
   } else {
     fail("tenant-isolation-accountant-login", JSON.stringify(result.data));
   }
@@ -691,6 +771,7 @@ async function main() {
     "/en-CA/payroll/review",
     "/en-CA/payroll/complete",
     "/en-CA/company-settings",
+    "/en-CA/company-settings?tab=accountantAccess",
     "/en-CA/reports",
     "/en-CA/dev/emails",
     "/pa-Guru-CA/dashboard",

@@ -34,6 +34,8 @@ PostgreSQL / Prisma enums are **not** renamed in foundation. Product vocabulary 
 
 Support impersonation is **not** implemented; see `docs/support-access-architecture.md`.
 
-## Future approved package (not Sprint 2)
+## Sprint 2 correction (implemented)
 
-**Firm Users** (invitation flows + client-assignment matrix) is an approved follow-on package. It is **out of Sprint 2 Option 1 scope** and must not start until Sprint 2 receives formal acceptance. Related exclusions for later sprints: Billing, Pay Groups management, Adjustments, Paystub memos, ROE engine, Year End.
+**Accountant Users** (firm invitations, optional invite-time client assignment, and post-accept assignment matrix) is included in the Sprint 2 correction sequence under `/accountant-users` and `PATCH /api/organization/members`.
+
+Still out of scope for later sprints: Billing, Pay Groups management, Adjustments, Paystub memos, ROE engine, Year End, statutory calculations, CRA/T4 filing, direct deposit.

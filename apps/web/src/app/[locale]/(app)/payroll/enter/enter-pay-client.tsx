@@ -332,11 +332,21 @@ export function EnterPayClient({ locale }: { locale: string }) {
     if (targetIds && !window.confirm(t("confirmBulk", { count: targetIds.size }))) return;
     setDirty(true);
     setItems((prev) =>
-      prev.map((row) =>
-        !targetIds || targetIds.has(row.employeeId)
-          ? { ...row, regularHours: row.defaultRegularHours ?? 40 }
-          : row,
-      ),
+      prev.map((row) => {
+        if (targetIds && !targetIds.has(row.employeeId)) return row;
+        if (row.payType === "SALARY") {
+          return {
+            ...row,
+            salaryPeriodAmount:
+              row.salaryPeriodAmount ||
+              (row.salaryAmount != null ? Number((row.salaryAmount / 26).toFixed(2)) : 0),
+          };
+        }
+        if (row.payType === "HOURLY" || !row.payType) {
+          return { ...row, regularHours: row.defaultRegularHours ?? 40 };
+        }
+        return row;
+      }),
     );
   }
 
@@ -355,9 +365,16 @@ export function EnterPayClient({ locale }: { locale: string }) {
   }
 
   async function validateSelected() {
+    if (selected.size === 0) {
+      setMessage(t("selectToValidate"));
+      return;
+    }
     setSaving(true);
     setMessage(null);
-    const res = await apiFetch("/api/payroll/validate", { method: "POST" });
+    const res = await apiFetch("/api/payroll/validate", {
+      method: "POST",
+      body: JSON.stringify({ employeeIds: [...selected] }),
+    });
     const data = await res.json();
     setSaving(false);
     setValidation({ checked: true, ok: Boolean(data.ok), errors: data.errors || [] });
@@ -379,8 +396,10 @@ export function EnterPayClient({ locale }: { locale: string }) {
           sickHours: rest.sickHours,
           bonusAmount: rest.bonusAmount,
           commissionAmount: rest.commissionAmount,
+          vacationPayout: rest.vacationPayout,
           pieceUnits: rest.pieceUnits,
           pieceRate: rest.pieceRate,
+          hourlyRate: rest.hourlyRate,
           miles: rest.miles,
           salaryPeriodAmount: rest.salaryPeriodAmount,
           expenseReimbursement: rest.expenseReimbursement,

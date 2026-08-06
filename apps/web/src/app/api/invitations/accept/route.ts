@@ -1,4 +1,4 @@
-import { InvitationStatus } from "@prisma/client";
+import { CompanyRole, InvitationStatus } from "@prisma/client";
 import { z } from "zod";
 import { requireCsrf, requireApiUser } from "@/lib/api-guard";
 import { jsonError, jsonOk } from "@/lib/api";
@@ -10,6 +10,11 @@ import { prisma } from "@/lib/prisma";
 const acceptGetSchema = z.object({
   token: z.string().min(10),
 });
+
+function parseClientIds(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((id): id is string => typeof id === "string");
+}
 
 export async function GET(request: Request) {
   const url = new URL(request.url);
@@ -31,13 +36,26 @@ export async function GET(request: Request) {
     return jsonError("Invitation not found or expired.", 404);
   }
 
+  const clientIds = parseClientIds(invitation.assignedClientIds);
+  const clients =
+    clientIds.length > 0
+      ? await prisma.company.findMany({
+          where: { id: { in: clientIds } },
+          select: { id: true, legalName: true },
+        })
+      : [];
+
   return jsonOk({
     invitation: {
       id: invitation.id,
       email: invitation.email,
       target: invitation.target,
+      purpose: invitation.purpose,
+      orgRole: invitation.orgRole,
+      companyRole: invitation.companyRole,
       organizationName: invitation.organization?.name,
       companyName: invitation.company?.legalName,
+      clientNames: clients.map((c) => c.legalName),
       expiresAt: invitation.expiresAt.toISOString(),
     },
   });
@@ -77,6 +95,8 @@ export async function POST(request: Request) {
     return jsonError("This invitation was sent to a different email address.", 403);
   }
 
+  const assignedClientIds = parseClientIds(invitation.assignedClientIds);
+
   await prisma.$transaction(async (tx) => {
     if (invitation.target === "ORGANIZATION" && invitation.organizationId) {
       await tx.membership.upsert({
@@ -97,6 +117,32 @@ export async function POST(request: Request) {
         where: { id: session!.user.id },
         data: { activeOrganizationId: invitation.organizationId },
       });
+
+      if (assignedClientIds.length > 0) {
+        const authorized = await tx.company.findMany({
+          where: {
+            organizationId: invitation.organizationId,
+            id: { in: assignedClientIds },
+          },
+          select: { id: true },
+        });
+        for (const company of authorized) {
+          await tx.companyMembership.upsert({
+            where: {
+              userId_companyId: {
+                userId: session!.user.id,
+                companyId: company.id,
+              },
+            },
+            update: { role: CompanyRole.COMPANY_ADMIN },
+            create: {
+              userId: session!.user.id,
+              companyId: company.id,
+              role: CompanyRole.COMPANY_ADMIN,
+            },
+          });
+        }
+      }
     }
 
     if (invitation.companyId) {

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { Link, usePathname, useRouter } from "@/i18n/navigation";
+import { Link, useRouter } from "@/i18n/navigation";
 import { CompanySwitcher } from "@/components/company-switcher";
 import { apiFetch } from "@/lib/auth/fetch";
 
@@ -25,12 +25,7 @@ export function ClientContextBanner({
 }) {
   const t = useTranslations("nav");
   const router = useRouter();
-  const pathname = usePathname();
   const [busy, setBusy] = useState(false);
-  const onFirmRoute =
-    pathname.startsWith("/clients") ||
-    pathname.startsWith("/accountant-users") ||
-    pathname.startsWith("/organization-settings");
 
   async function backToFirm() {
     setBusy(true);
@@ -41,8 +36,6 @@ export function ClientContextBanner({
     router.push("/dashboard");
     router.refresh();
   }
-
-  if (onFirmRoute) return null;
 
   return (
     <div className="client-context-banner" role="region" aria-label={t("accountantViewLabel")}>

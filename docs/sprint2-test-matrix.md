@@ -1,0 +1,36 @@
+# Sprint 2 correction — test matrix
+
+Baseline commit: `794ca4a`. Run against branch `sprint-2` with Postgres up and `npm run dev`.
+
+Automated suite: `npm run test:sprint2` (requires app on `http://localhost:3000`).
+
+| Area | Case | Expected | Autom. | Manual |
+|---|---|---|---|---|
+| Portal separation | Firm user with no client | Accountant Portal badge + firm nav | Partial (page GETs) | Yes |
+| Portal separation | Enter client workspace | Employer Portal tasks + client banner | Partial | Yes |
+| Portal separation | Firm routes while client active | Firm chrome; banner hidden | — | Yes |
+| Portal separation | Back to Accountant Portal | Clears active company; firm dashboard | Partial (`clear-active`) | Yes |
+| Client Directory | Search / filter / sort / paginate | Directory updates | — | Yes |
+| Client Directory | Enter workspace / switch | Active company set; employer chrome | Partial | Yes |
+| Accountant Users | Invite with clientIds | Pending shows clients; accept creates memberships | Extended | Yes |
+| Accountant Users | Assign / remove client access | Memberships updated | Extended | Yes |
+| Invitations | Employer Users Access vs Accountant Access | Separate pending lists by `purpose` | Extended | Yes |
+| Invitations | Accept page | Shows org/company/clients; login hint | — | Yes |
+| Payroll Action Center | Stage widgets + next actions | Matches pay run status | Partial | Yes |
+| Enter Pay | Vacation payout save/reload | Persists on `PayrollItem` | Extended | Yes |
+| Enter Pay | Hours / earnings / deductions / benefits | Separated controls; totals | — | Yes |
+| Validation | Validate Selected | Scopes errors/warnings to selection | Extended | Yes |
+| Bulk | Fill standard / clear selected | Affects selection only | — | Yes |
+| Employees | Wizard SIN a11y + finalize | Masked SIN after save | Baseline | Yes |
+| Reports | Audit log available; others unavailable | Labels correct | Partial | Yes |
+| Company Settings | Accountant Access tab | Invite purpose `ACCOUNTANT_ACCESS` | Extended | Yes |
+| Responsive | ≤960px enter pay / sidebar | Usable layout | — | Yes |
+| A11y | Skip link, modal focus trap, focus-visible | Keyboard operable | — | Yes |
+| i18n | en-CA / pa-Guru-CA / zh-Hans-CA keys | `npm run i18n:check` | Yes | — |
+| Out of scope | Statutory calc, ROE, CRA/T4, DD, billing | Not present | — | Confirm absent |
+
+## Smoke pages (automated)
+
+Employer: dashboard, employees, payroll, enter, review, complete, company-settings, reports, profile, security, health, locales.
+
+Accountant: clients, accountant-users, organization-settings (after firm login in suite).
