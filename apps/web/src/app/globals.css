@@ -669,14 +669,30 @@ select {
   border-bottom: 0;
 }
 
+.auth-main {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding-top: 2.5rem;
+  padding-bottom: 3rem;
+}
+
 .auth-page {
   display: grid;
-  place-items: start center;
-  padding: 1rem 0 2rem;
+  place-items: center;
+  justify-items: center;
+  width: 100%;
+  max-width: 32rem;
+  margin: 0 auto;
+  padding: 0 0 2rem;
 }
 
 .auth-card {
   width: min(480px, 100%);
+  margin: 0 auto;
 }
 
 .auth-card-body {
@@ -1435,6 +1451,12 @@ textarea {
 
 .report-coming-row p {
   margin: 0.2rem 0 0;
+}
+
+.checkbox-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 0.35rem 0.75rem;
 }
 
 .report-card h2 {

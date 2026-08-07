@@ -16,6 +16,7 @@ const EMPLOYER_NAV = [
     match: "prefix" as const,
   },
   { href: "/employees", key: "employees" as const, icon: "☺" },
+  { href: "/contractors", key: "contractors" as const, icon: "✎" },
   { href: "/reports", key: "reports" as const, icon: "▤" },
   { href: "/company-settings", key: "companySettings" as const, icon: "⚙" },
 ];
@@ -37,6 +38,7 @@ const ACCOUNTANT_CLIENT_NAV = [
     match: "prefix" as const,
   },
   { href: "/employees", key: "employees" as const, icon: "☺" },
+  { href: "/contractors", key: "contractors" as const, icon: "✎" },
   { href: "/reports", key: "reports" as const, icon: "▤" },
   { href: "/company-settings", key: "companySettings" as const, icon: "⚙" },
 ];

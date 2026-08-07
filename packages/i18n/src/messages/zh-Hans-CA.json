@@ -37,7 +37,8 @@
     "currentClient": "Current Client",
     "search": "Search",
     "searchComingSoon": "Search — Coming in Sprint 3",
-    "payrollHistory": "工资历史"
+    "payrollHistory": "工资历史",
+    "contractors": "承包商"
   },
   "auth": {
     "login": "登录",
@@ -972,7 +973,51 @@
     "comingSoonTitle": "将在 Sprint 3 推出",
     "comingSoonHelp": "这些报告计划在下一阶段提供。可用报告显示在上方。",
     "auditLogLinkHelp": "公司审计事件统一存放在公司设置中。",
-    "openCompanyAuditLog": "打开公司审计日志"
+    "openCompanyAuditLog": "打开公司审计日志",
+    "taxonomyTitle": "工资与合规报表",
+    "taxonomyHelp": "优先显示可用报表；日期范围与员工明细请打开自定义报表。",
+    "catalogTitle": "报表目录",
+    "catalogHelp": "其他报表类型与 Sprint 3 占位项。",
+    "openReport": "打开",
+    "openContractors": "打开承包商",
+    "taxonomy": {
+      "payPeriod": {
+        "title": "按工资期报表",
+        "description": "单次工资运行的工资登记表。"
+      },
+      "summaryByDate": {
+        "title": "按日期工资汇总",
+        "description": "跨日期范围的汇总合计。"
+      },
+      "detailByDate": {
+        "title": "按日期与期间明细",
+        "description": "交易级明细。"
+      },
+      "detailByEmployee": {
+        "title": "按员工工资明细",
+        "description": "与员工档案工资历史相同的查询。"
+      },
+      "pd7a": {
+        "title": "PD7A",
+        "description": "CRA 汇款估算 — Sprint 3 前仅供参考。"
+      },
+      "vacation": {
+        "title": "休假报表",
+        "description": "员工休假累计与支付汇总。"
+      },
+      "custom": {
+        "title": "自定义报表",
+        "description": "从基础报表开始，选择范围与列并保存。"
+      },
+      "t4History": {
+        "title": "T4 与申报历史",
+        "description": "员工年度 T4 与申报历史。"
+      },
+      "t4aHistory": {
+        "title": "T4A 与申报历史",
+        "description": "需先有承包商付款 — 请先打开承包商。"
+      }
+    }
   },
   "branding": {
     "title": "品牌",
@@ -1383,5 +1428,103 @@
     "save": "Save",
     "loading": "Loading…",
     "comingSprint3": "Coming in Sprint 3"
+  },
+  "contractors": {
+    "title": "承包商",
+    "subtitle": "非雇员工资收款人——无 TD1/CPP/EI/休假。用于未来 T4A。",
+    "addTitle": "添加承包商",
+    "addHelp": "承包商与员工是不同的记录类型。",
+    "legalName": "法定名称",
+    "businessNumber": "企业号码",
+    "businessNumberHint": "可选 CRA BN",
+    "paymentTerms": "付款条件",
+    "termsNet30": "Net 30",
+    "termsOnInvoice": "On invoice",
+    "termsPerProject": "Per project",
+    "province": "省/地区",
+    "create": "创建承包商",
+    "createFailed": "无法创建承包商。",
+    "created": "承包商已创建。",
+    "listTitle": "承包商",
+    "loading": "正在加载承包商…",
+    "emptyTitle": "尚无承包商",
+    "emptyBody": "请先添加承包商，再记录付款或准备 T4A。",
+    "colNumber": "#",
+    "colName": "名称",
+    "colBn": "企业号码",
+    "colTerms": "条件",
+    "colStatus": "状态",
+    "colActions": "操作",
+    "recordPayment": "付款",
+    "paymentsTitle": "承包商付款",
+    "paymentsHelp": "在此记录付款。T4A 将读取此历史。",
+    "amount": "金额",
+    "description": "说明",
+    "savePayment": "保存付款",
+    "paymentFailed": "无法保存付款。",
+    "paymentSaved": "付款已保存。",
+    "noPayments": "尚无付款记录。",
+    "taxYear": "税年"
+  },
+  "customReport": {
+    "title": "自定义报表生成器",
+    "subtitle": "选择基础报表、用选择器设定范围，并仅勾选已批准的列。",
+    "back": "返回报表",
+    "myReports": "我的报表",
+    "noSaved": "尚无已保存报表。",
+    "load": "加载",
+    "step1": "1. 基础报表类型",
+    "step2": "2. 范围",
+    "step3": "3. 列",
+    "step4": "4. 保存为命名报表",
+    "baseType": "基础报表",
+    "dateFrom": "开始日期",
+    "dateTo": "结束日期",
+    "payGroup": "薪资组",
+    "allPayGroups": "全部薪资组",
+    "employees": "特定员工（可选）",
+    "employeesHint": "不勾选则包含范围内所有人。",
+    "reportName": "报表名称",
+    "run": "运行报表",
+    "save": "保存到我的报表",
+    "runFailed": "无法运行报表。",
+    "saveFailed": "无法保存报表。",
+    "saved": "报表已保存。",
+    "runSuccess": "报表已就绪（{count} 行）。",
+    "results": "结果",
+    "estimateNote": "在法定引擎启用前，金额仅为估算。",
+    "base": {
+      "PAY_PERIOD": "Report by Pay Period",
+      "SUMMARY_BY_DATE": "Payroll Summary by Date",
+      "DETAIL_BY_DATE": "Payroll Detail by Date and Period",
+      "DETAIL_BY_EMPLOYEE": "Payroll Detail by Employee",
+      "PD7A": "PD7A",
+      "VACATION": "Vacation Report"
+    },
+    "groups": {
+      "earnings": "Earnings",
+      "deductions": "Deductions",
+      "employeeInfo": "Employee info"
+    },
+    "columns": {
+      "gross": "Gross",
+      "regularHours": "Regular hours",
+      "overtimeHours": "Overtime hours",
+      "salary": "Salary",
+      "commission": "Commission",
+      "bonus": "Bonus",
+      "vacationPay": "Vacation pay",
+      "cpp": "CPP",
+      "ei": "EI",
+      "tax": "Tax",
+      "otherDeductions": "Other deductions",
+      "net": "Net",
+      "employeeNumber": "Employee number",
+      "employeeName": "Employee name",
+      "payGroup": "Pay group",
+      "payType": "Pay type",
+      "province": "Province",
+      "status": "Status"
+    }
   }
 }

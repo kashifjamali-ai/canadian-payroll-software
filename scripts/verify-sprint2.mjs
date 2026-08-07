@@ -793,6 +793,60 @@ async function main() {
         wizardGroups: result.data.payGroups,
       }));
 
+  // Contractors (distinct from employees) + payment record
+  result = await api("/api/contractors", {
+    method: "POST",
+    body: JSON.stringify({
+      legalName: `Contractor ${stamp}`,
+      businessNumber: "123456789",
+      paymentTerms: "NET_30",
+      provinceCode: "SK",
+    }),
+  });
+  const contractorId = result.data.contractor?.id;
+  result.response.ok && contractorId
+    ? pass("contractor-create")
+    : fail("contractor-create", JSON.stringify(result.data));
+
+  result = await api(`/api/contractors/${contractorId}/payments`, {
+    method: "POST",
+    body: JSON.stringify({
+      paidOn: new Date().toISOString(),
+      amount: 450,
+      description: "Invoice work",
+    }),
+  });
+  result.response.ok && Number(result.data.payment?.amount) === 450
+    ? pass("contractor-payment-create")
+    : fail("contractor-payment-create", JSON.stringify(result.data));
+
+  result = await api("/api/reports/custom", {
+    method: "POST",
+    body: JSON.stringify({
+      action: "save",
+      name: `Custom ${stamp}`,
+      baseReportType: "DETAIL_BY_EMPLOYEE",
+      scope: { employeeIds: [draftId] },
+      columns: ["employeeName", "gross", "net"],
+    }),
+  });
+  result.response.ok && result.data.report?.name
+    ? pass("custom-report-save")
+    : fail("custom-report-save", JSON.stringify(result.data));
+
+  result = await api("/api/reports/custom", {
+    method: "POST",
+    body: JSON.stringify({
+      action: "run",
+      baseReportType: "PAY_PERIOD",
+      scope: {},
+      columns: ["employeeName", "gross", "net"],
+    }),
+  });
+  result.response.ok && Array.isArray(result.data.result?.rows)
+    ? pass("custom-report-run")
+    : fail("custom-report-run", JSON.stringify(result.data));
+
   // CRA validation rejects bad BN
   result = await api("/api/companies/current", {
     method: "PATCH",
@@ -935,15 +989,19 @@ async function main() {
     "/en-CA/account/security",
     "/en-CA/employees",
     "/en-CA/employees/new",
+    "/en-CA/contractors",
     "/en-CA/payroll",
     "/en-CA/payroll/enter",
     "/en-CA/payroll/review",
     "/en-CA/payroll/complete",
     "/en-CA/company-settings",
     "/en-CA/company-settings?tab=accountantAccess",
+    "/en-CA/company-settings?tab=payrollSettings",
     "/en-CA/reports",
+    "/en-CA/reports/custom",
     "/en-CA/dev/emails",
     "/pa-Guru-CA/dashboard",
+    "/pa-Guru-CA/company-settings?tab=payGroups",
     "/zh-Hans-CA/dashboard",
     "/en-CA/health",
   ];

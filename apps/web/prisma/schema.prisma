@@ -119,11 +119,13 @@ model Company {
   activityEvents      ActivityEvent[]
   notifications       Notification[]
   employees           Employee[]
+  contractors         Contractor[]
   payGroups           PayGroup[]
   payPeriods          PayPeriod[]
   payRuns             PayRun[]
   craFilings          CraFiling[]
   employeeFieldChanges EmployeeFieldChange[]
+  savedCustomReports   SavedCustomReport[]
 
   @@index([organizationId])
   @@index([clientStatus])
@@ -946,4 +948,77 @@ model TaxYearConfig {
   notes       String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+}
+
+/// Distinct from Employee — no TD1/CPP/EI/vacation. Feeds future T4A reporting.
+enum ContractorStatus {
+  ACTIVE
+  INACTIVE
+}
+
+model Contractor {
+  id               String           @id @default(cuid())
+  companyId        String
+  contractorNumber String
+  legalName        String
+  operatingName    String?
+  email            String?
+  phone            String?
+  /// CRA business number when the payee is a business.
+  businessNumber   String?
+  /// Optional SIN when paying an individual contractor (encrypted later if needed).
+  sinLast3         String?
+  addressLine1     String?
+  city             String?
+  provinceCode     String?
+  postalCode       String?
+  /// e.g. NET_30, ON_INVOICE, PER_PROJECT
+  paymentTerms     String?
+  defaultRate      Decimal?         @db.Decimal(12, 4)
+  rateUnit         String?
+  notes            String?
+  status           ContractorStatus @default(ACTIVE)
+  archivedAt       DateTime?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+  company          Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  payments         ContractorPayment[]
+
+  @@unique([companyId, contractorNumber])
+  @@index([companyId, status])
+}
+
+model ContractorPayment {
+  id           String     @id @default(cuid())
+  companyId    String
+  contractorId String
+  taxYear      Int
+  paidOn       DateTime
+  amount       Decimal    @db.Decimal(14, 2)
+  description  String?
+  invoiceRef   String?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  contractor   Contractor @relation(fields: [contractorId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, taxYear])
+  @@index([contractorId, paidOn])
+}
+
+/// Named custom report definitions (checklist columns + pickers only — no ad-hoc SQL).
+model SavedCustomReport {
+  id             String   @id @default(cuid())
+  companyId      String
+  createdByUserId String?
+  name           String
+  /// PAY_PERIOD | SUMMARY_BY_DATE | DETAIL_BY_DATE | DETAIL_BY_EMPLOYEE | PD7A | VACATION
+  baseReportType String
+  scopeJson      Json
+  columnsJson    Json
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  company        Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, name])
+  @@index([companyId])
 }

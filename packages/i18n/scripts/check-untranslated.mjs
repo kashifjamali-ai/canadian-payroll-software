@@ -31,6 +31,7 @@ const CRITICAL_KEYS = new Set([
   "nav.employees",
   "nav.payroll",
   "nav.payrollHistory",
+  "nav.contractors",
   "nav.reports",
   "nav.companySettings",
   "employees.actionsMenu",

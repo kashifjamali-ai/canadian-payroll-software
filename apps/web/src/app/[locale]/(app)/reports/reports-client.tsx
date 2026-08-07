@@ -7,16 +7,8 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/shell/page-header";
 import { StatusBadge } from "@/components/shell/status-badge";
 
-const COMING_SOON = [
-  { key: "employeeEarnings" as const, group: "payroll" as const },
-  { key: "vacationReport" as const, group: "payroll" as const },
-  { key: "payrollJournal" as const, group: "payroll" as const },
-  { key: "t4History" as const, group: "compliance" as const },
-  { key: "roeHistory" as const, group: "compliance" as const },
-] as const;
-
 type RegisterReport = {
-  period: { label: string; startDate: string; endDate: string; payDate: string };
+  period: { label: string; payDate: string };
   rows: Array<{
     name: string;
     employeeNumber: string;
@@ -24,18 +16,9 @@ type RegisterReport = {
     cpp: number;
     ei: number;
     tax: number;
-    deductions: number;
     net: number;
   }>;
-  totals: {
-    gross: number;
-    cpp: number;
-    ei: number;
-    tax: number;
-    deductions: number;
-    net: number;
-  };
-  estimateOnly?: boolean;
+  totals: { net: number };
 };
 
 type RemittanceSummary = {
@@ -51,8 +34,58 @@ type RemittanceSummary = {
     incomeTax: number;
     totalRemittance: number;
   };
-  estimateOnly?: boolean;
 };
+
+const TAXONOMY = [
+  {
+    key: "payPeriod" as const,
+    live: "register" as const,
+    href: null,
+  },
+  {
+    key: "summaryByDate" as const,
+    live: null,
+    href: "/reports/custom?base=SUMMARY_BY_DATE",
+  },
+  {
+    key: "detailByDate" as const,
+    live: null,
+    href: "/reports/custom?base=DETAIL_BY_DATE",
+  },
+  {
+    key: "detailByEmployee" as const,
+    live: null,
+    href: "/reports/custom?base=DETAIL_BY_EMPLOYEE",
+  },
+  {
+    key: "pd7a" as const,
+    live: "pd7a" as const,
+    href: null,
+  },
+  {
+    key: "vacation" as const,
+    live: null,
+    href: null,
+    comingSoon: true,
+  },
+  {
+    key: "custom" as const,
+    live: null,
+    href: "/reports/custom",
+  },
+  {
+    key: "t4History" as const,
+    live: null,
+    href: null,
+    comingSoon: true,
+  },
+  {
+    key: "t4aHistory" as const,
+    live: null,
+    href: "/contractors",
+    contractorFirst: true,
+  },
+] as const;
 
 function money(n: number, locale: string) {
   return new Intl.NumberFormat(locale, { style: "currency", currency: "CAD" }).format(n);
@@ -99,125 +132,144 @@ export function ReportsClient({ locale }: { locale: string }) {
 
       <section className="stack">
         <div className="page-header" style={{ marginBottom: 0 }}>
-          <h2>{t("groups.payroll.title")}</h2>
-          <p className="muted">{t("groups.payroll.description")}</p>
+          <h2>{t("taxonomyTitle")}</h2>
+          <p className="muted">{t("taxonomyHelp")}</p>
         </div>
 
-        <article className="report-card report-card-wide card stack">
-          <div className="page-header" style={{ marginBottom: 0 }}>
-            <h3>{t("categories.payrollRegister.title")}</h3>
-          </div>
-          <p className="muted">{t("categories.payrollRegister.description")}</p>
-          {register ? (
-            <div className="stack">
-              <p className="field-hint" role="note">
-                {t("estimateBanner")}
-              </p>
-              <p className="muted">
-                {register.period.label} · {formatDate(register.period.payDate, locale)}
-              </p>
-              <div className="table-wrap">
-                <table className="data-table data-table-compact">
-                  <thead>
-                    <tr>
-                      <th>{t("colEmployee")}</th>
-                      <th>{t("colGrossEst")}</th>
-                      <th>{t("colCppEst")}</th>
-                      <th>{t("colEiEst")}</th>
-                      <th>{t("colTaxEst")}</th>
-                      <th>{t("colNetEst")}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {register.rows.map((row) => (
-                      <tr key={row.employeeNumber}>
-                        <td>{row.name}</td>
-                        <td>{money(row.gross, locale)}</td>
-                        <td>{money(row.cpp, locale)}</td>
-                        <td>{money(row.ei, locale)}</td>
-                        <td>{money(row.tax, locale)}</td>
-                        <td>{money(row.net, locale)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <p>
-                <strong>
-                  {t("colNetEst")}: {money(register.totals.net, locale)}
-                </strong>
-              </p>
-            </div>
-          ) : (
-            <EmptyState
-              title={t("emptyTitle")}
-              description={registerEmpty ? t("noRunsYet") : t("emptyBody")}
-            />
-          )}
-        </article>
+        {TAXONOMY.map((item) => {
+          if (item.live === "register") {
+            return (
+              <article key={item.key} className="report-card report-card-wide card stack">
+                <div className="page-header" style={{ marginBottom: 0 }}>
+                  <h3>{t(`taxonomy.${item.key}.title`)}</h3>
+                  <StatusBadge label={t("available")} tone="ok" />
+                </div>
+                <p className="muted">{t(`taxonomy.${item.key}.description`)}</p>
+                {register ? (
+                  <div className="stack">
+                    <p className="field-hint" role="note">
+                      {t("estimateBanner")}
+                    </p>
+                    <p className="muted">
+                      {register.period.label} · {formatDate(register.period.payDate, locale)}
+                    </p>
+                    <div className="table-wrap">
+                      <table className="data-table data-table-compact">
+                        <thead>
+                          <tr>
+                            <th>{t("colEmployee")}</th>
+                            <th>{t("colGrossEst")}</th>
+                            <th>{t("colCppEst")}</th>
+                            <th>{t("colEiEst")}</th>
+                            <th>{t("colTaxEst")}</th>
+                            <th>{t("colNetEst")}</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {register.rows.map((row) => (
+                            <tr key={row.employeeNumber}>
+                              <td>{row.name}</td>
+                              <td>{money(row.gross, locale)}</td>
+                              <td>{money(row.cpp, locale)}</td>
+                              <td>{money(row.ei, locale)}</td>
+                              <td>{money(row.tax, locale)}</td>
+                              <td>{money(row.net, locale)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                    <p>
+                      <strong>
+                        {t("colNetEst")}: {money(register.totals.net, locale)}
+                      </strong>
+                    </p>
+                  </div>
+                ) : (
+                  <EmptyState
+                    title={t("emptyTitle")}
+                    description={registerEmpty ? t("noRunsYet") : t("emptyBody")}
+                  />
+                )}
+              </article>
+            );
+          }
+
+          if (item.live === "pd7a") {
+            return (
+              <article key={item.key} className="report-card report-card-wide card stack">
+                <div className="page-header" style={{ marginBottom: 0 }}>
+                  <h3>{t(`taxonomy.${item.key}.title`)}</h3>
+                  <StatusBadge label={t("available")} tone="ok" />
+                </div>
+                <p className="muted">{t(`taxonomy.${item.key}.description`)}</p>
+                {remittance ? (
+                  <div className="stack">
+                    <p className="field-hint" role="note">
+                      {t("estimateBanner")}
+                    </p>
+                    <p className="muted">
+                      {remittance.period.label} · {formatDate(remittance.period.payDate, locale)}
+                    </p>
+                    <dl className="onboarding-review">
+                      <div>
+                        <dt>{t("remitterType")}</dt>
+                        <dd>{remittance.remitterType}</dd>
+                      </div>
+                      <div>
+                        <dt>{t("dueDateEst")}</dt>
+                        <dd>{formatDate(remittance.dueDate, locale)}</dd>
+                      </div>
+                      <div>
+                        <dt>{t("rule")}</dt>
+                        <dd>{tOptions(remittance.remitterRuleKey as "remitterRegularHint")}</dd>
+                      </div>
+                      <div>
+                        <dt>{t("totalRemittanceEst")}</dt>
+                        <dd>{money(remittance.amounts.totalRemittance, locale)}</dd>
+                      </div>
+                    </dl>
+                  </div>
+                ) : (
+                  <EmptyState
+                    title={t("emptyTitle")}
+                    description={remittanceEmpty ? t("noRunsYet") : t("emptyBody")}
+                  />
+                )}
+              </article>
+            );
+          }
+
+          return null;
+        })}
       </section>
 
       <section className="stack">
         <div className="page-header" style={{ marginBottom: 0 }}>
-          <h2>{t("groups.compliance.title")}</h2>
-          <p className="muted">{t("groups.compliance.description")}</p>
+          <h2>{t("catalogTitle")}</h2>
+          <p className="muted">{t("catalogHelp")}</p>
         </div>
-
-        <article className="report-card report-card-wide card stack">
-          <div className="page-header" style={{ marginBottom: 0 }}>
-            <h3>{t("categories.pd7a.title")}</h3>
-          </div>
-          <p className="muted">{t("categories.pd7a.description")}</p>
-          {remittance ? (
-            <div className="stack">
-              <p className="field-hint" role="note">
-                {t("estimateBanner")}
-              </p>
-              <p className="muted">
-                {remittance.period.label} · {formatDate(remittance.period.payDate, locale)}
-              </p>
-              <dl className="onboarding-review">
-                <div>
-                  <dt>{t("remitterType")}</dt>
-                  <dd>{remittance.remitterType}</dd>
-                </div>
-                <div>
-                  <dt>{t("dueDateEst")}</dt>
-                  <dd>{formatDate(remittance.dueDate, locale)}</dd>
-                </div>
-                <div>
-                  <dt>{t("rule")}</dt>
-                  <dd>{tOptions(remittance.remitterRuleKey as "remitterRegularHint")}</dd>
-                </div>
-                <div>
-                  <dt>{t("totalRemittanceEst")}</dt>
-                  <dd>{money(remittance.amounts.totalRemittance, locale)}</dd>
-                </div>
-              </dl>
-              <ul className="muted" style={{ margin: 0, paddingLeft: "1.1rem" }}>
-                <li>
-                  {t("cppEstLabel")}:{" "}
-                  {money(
-                    remittance.amounts.employeeCpp + remittance.amounts.employerCpp,
-                    locale,
-                  )}
-                </li>
-                <li>
-                  {t("eiEstLabel")}:{" "}
-                  {money(remittance.amounts.employeeEi + remittance.amounts.employerEi, locale)}
-                </li>
-                <li>
-                  {t("taxEstLabel")}: {money(remittance.amounts.incomeTax, locale)}
-                </li>
-              </ul>
-            </div>
-          ) : (
-            <EmptyState
-              title={t("emptyTitle")}
-              description={remittanceEmpty ? t("noRunsYet") : t("emptyBody")}
-            />
-          )}
-        </article>
+        <ul className="report-coming-list card">
+          {TAXONOMY.filter((item) => !item.live).map((item) => (
+            <li key={item.key} className="report-coming-row">
+              <div>
+                <strong>{t(`taxonomy.${item.key}.title`)}</strong>
+                <p className="muted">{t(`taxonomy.${item.key}.description`)}</p>
+              </div>
+              {"comingSoon" in item && item.comingSoon ? (
+                <StatusBadge label={tCommon("comingSprint3")} tone="neutral" />
+              ) : item.href ? (
+                <Link href={item.href} className="button-secondary button-compact">
+                  {"contractorFirst" in item && item.contractorFirst
+                    ? t("openContractors")
+                    : t("openReport")}
+                </Link>
+              ) : (
+                <StatusBadge label={tCommon("comingSprint3")} tone="neutral" />
+              )}
+            </li>
+          ))}
+        </ul>
       </section>
 
       <section className="stack">
@@ -236,24 +288,6 @@ export function ReportsClient({ locale }: { locale: string }) {
             </Link>
           </div>
         </article>
-      </section>
-
-      <section className="stack">
-        <div className="page-header" style={{ marginBottom: 0 }}>
-          <h2>{t("comingSoonTitle")}</h2>
-          <p className="muted">{t("comingSoonHelp")}</p>
-        </div>
-        <ul className="report-coming-list card">
-          {COMING_SOON.map(({ key }) => (
-            <li key={key} className="report-coming-row">
-              <div>
-                <strong>{t(`categories.${key}.title`)}</strong>
-                <p className="muted">{t(`categories.${key}.description`)}</p>
-              </div>
-              <StatusBadge label={tCommon("comingSprint3")} tone="neutral" />
-            </li>
-          ))}
-        </ul>
       </section>
 
       <p className="muted">

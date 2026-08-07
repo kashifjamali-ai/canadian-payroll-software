@@ -37,7 +37,8 @@
     "currentClient": "Current Client",
     "search": "Search",
     "searchComingSoon": "Search — Coming in Sprint 3",
-    "payrollHistory": "ਪੇਰੋਲ ਇਤਿਹਾਸ"
+    "payrollHistory": "ਪੇਰੋਲ ਇਤਿਹਾਸ",
+    "contractors": "ਠੇਕੇਦਾਰ"
   },
   "auth": {
     "login": "ਲਾਗਇਨ",
@@ -972,7 +973,51 @@
     "comingSoonTitle": "ਸਪ੍ਰਿੰਟ 3 ਵਿੱਚ ਆ ਰਿਹਾ ਹੈ",
     "comingSoonHelp": "ਇਹ ਰਿਪੋਰਟਾਂ ਅਗਲੀ ਕਤਾਰ ਵਿੱਚ ਹਨ。",
     "auditLogLinkHelp": "ਕੰਪਨੀ ਆਡਿਟ ਘਟਨਾਵਾਂ ਕੰਪਨੀ ਸੈਟਿੰਗਾਂ ਵਿੱਚ ਇੱਕ ਥਾਂ ਤੇ ਹਨ。",
-    "openCompanyAuditLog": "ਕੰਪਨੀ ਆਡਿਟ ਲਾਗ ਖੋਲ੍ਹੋ"
+    "openCompanyAuditLog": "ਕੰਪਨੀ ਆਡਿਟ ਲਾਗ ਖੋਲ੍ਹੋ",
+    "taxonomyTitle": "ਪੇਰੋਲ ਅਤੇ ਅਨੁਕੂਲਨ ਰਿਪੋਰਟਾਂ",
+    "taxonomyHelp": "Live reports first; open Custom report for date-range views.",
+    "catalogTitle": "ਰਿਪੋਰਟ ਕੈਟਾਲਾਗ",
+    "catalogHelp": "Additional report types and Sprint 3 placeholders.",
+    "openReport": "ਖੋਲ੍ਹੋ",
+    "openContractors": "ਠੇਕੇਦਾਰ ਖੋਲ੍ਹੋ",
+    "taxonomy": {
+      "payPeriod": {
+        "title": "Report by Pay Period",
+        "description": "Payroll register for a single pay run — gross, CPP, EI, tax, and net by employee."
+      },
+      "summaryByDate": {
+        "title": "Payroll Summary by Date",
+        "description": "Aggregated totals across a date range (visually distinct from a single-run register)."
+      },
+      "detailByDate": {
+        "title": "Payroll Detail by Date and Period",
+        "description": "Transaction-level detail across dates and periods."
+      },
+      "detailByEmployee": {
+        "title": "Payroll Detail by Employee",
+        "description": "Same employee payroll history query, available from Reports and the employee profile."
+      },
+      "pd7a": {
+        "title": "PD7A",
+        "description": "CRA remittance estimate for current source deductions — guidance only until Sprint 3."
+      },
+      "vacation": {
+        "title": "Vacation Report",
+        "description": "Vacation accrual and payout summary by employee."
+      },
+      "custom": {
+        "title": "Custom Report",
+        "description": "Start from a base report, pick scope and approved columns, save under My reports."
+      },
+      "t4History": {
+        "title": "T4 and Filing History",
+        "description": "Year-end T4 slips and filing history for employees."
+      },
+      "t4aHistory": {
+        "title": "T4A and Filing History",
+        "description": "Requires contractor payments first — open Contractors to record payees and payments."
+      }
+    }
   },
   "branding": {
     "title": "ਬ੍ਰਾਂਡਿੰਗ",
@@ -1383,5 +1428,103 @@
     "save": "Save",
     "loading": "Loading…",
     "comingSprint3": "Coming in Sprint 3"
+  },
+  "contractors": {
+    "title": "ਠੇਕੇਦਾਰ",
+    "subtitle": "Payees who are not employees — no TD1, CPP, EI, or vacation. Feeds future T4A reporting.",
+    "addTitle": "Add contractor",
+    "addHelp": "Contractors are a separate record type from employees.",
+    "legalName": "Legal name",
+    "businessNumber": "Business number",
+    "businessNumberHint": "Optional CRA BN",
+    "paymentTerms": "Payment terms",
+    "termsNet30": "Net 30",
+    "termsOnInvoice": "On invoice",
+    "termsPerProject": "Per project",
+    "province": "Province",
+    "create": "ਠੇਕੇਦਾਰ ਬਣਾਓ",
+    "createFailed": "Unable to create contractor.",
+    "created": "Contractor created.",
+    "listTitle": "ਠੇਕੇਦਾਰ",
+    "loading": "ਠੇਕੇਦਾਰ ਲੋਡ ਹੋ ਰਹੇ ਹਨ…",
+    "emptyTitle": "No contractors yet",
+    "emptyBody": "Add a contractor before recording payments or preparing T4A slips.",
+    "colNumber": "#",
+    "colName": "Name",
+    "colBn": "Business number",
+    "colTerms": "Terms",
+    "colStatus": "Status",
+    "colActions": "Actions",
+    "recordPayment": "Payments",
+    "paymentsTitle": "Contractor payments",
+    "paymentsHelp": "Record payments here. T4A reporting will read from this history.",
+    "amount": "Amount",
+    "description": "Description",
+    "savePayment": "Save payment",
+    "paymentFailed": "Unable to save payment.",
+    "paymentSaved": "Payment saved.",
+    "noPayments": "No payments recorded yet.",
+    "taxYear": "Tax year"
+  },
+  "customReport": {
+    "title": "ਕਸਟਮ ਰਿਪੋਰਟ ਬਿਲਡਰ",
+    "subtitle": "Pick a base report, set scope with pickers, and choose approved columns only.",
+    "back": "ਰਿਪੋਰਟਾਂ ਤੇ ਵਾਪਸ",
+    "myReports": "ਮੇਰੀਆਂ ਰਿਪੋਰਟਾਂ",
+    "noSaved": "No saved reports yet.",
+    "load": "Load",
+    "step1": "1. Base report type",
+    "step2": "2. Scope",
+    "step3": "3. Columns",
+    "step4": "4. Save as named report",
+    "baseType": "Base report",
+    "dateFrom": "From date",
+    "dateTo": "To date",
+    "payGroup": "Pay group",
+    "allPayGroups": "All pay groups",
+    "employees": "Specific employees (optional)",
+    "employeesHint": "Leave unchecked to include everyone in scope.",
+    "reportName": "Report name",
+    "run": "ਰਿਪੋਰਟ ਚਲਾਓ",
+    "save": "ਮੇਰੀਆਂ ਰਿਪੋਰਟਾਂ ਵਿੱਚ ਸੰਭਾਲੋ",
+    "runFailed": "Unable to run report.",
+    "saveFailed": "Unable to save report.",
+    "saved": "Report saved.",
+    "runSuccess": "Report ready ({count} rows).",
+    "results": "Results",
+    "estimateNote": "Amounts are estimates until the statutory engine is enabled.",
+    "base": {
+      "PAY_PERIOD": "Report by Pay Period",
+      "SUMMARY_BY_DATE": "Payroll Summary by Date",
+      "DETAIL_BY_DATE": "Payroll Detail by Date and Period",
+      "DETAIL_BY_EMPLOYEE": "Payroll Detail by Employee",
+      "PD7A": "PD7A",
+      "VACATION": "Vacation Report"
+    },
+    "groups": {
+      "earnings": "Earnings",
+      "deductions": "Deductions",
+      "employeeInfo": "Employee info"
+    },
+    "columns": {
+      "gross": "Gross",
+      "regularHours": "Regular hours",
+      "overtimeHours": "Overtime hours",
+      "salary": "Salary",
+      "commission": "Commission",
+      "bonus": "Bonus",
+      "vacationPay": "Vacation pay",
+      "cpp": "CPP",
+      "ei": "EI",
+      "tax": "Tax",
+      "otherDeductions": "Other deductions",
+      "net": "Net",
+      "employeeNumber": "Employee number",
+      "employeeName": "Employee name",
+      "payGroup": "Pay group",
+      "payType": "Pay type",
+      "province": "Province",
+      "status": "Status"
+    }
   }
 }

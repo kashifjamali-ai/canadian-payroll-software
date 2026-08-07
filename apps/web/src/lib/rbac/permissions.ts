@@ -38,6 +38,9 @@ export type Permission =
   | "payroll.enter"
   | "payroll.approve"
   | "payroll.period.edit"
+  | "contractor.view"
+  | "contractor.manage"
+  | "reports.custom"
   | "ess.access";
 
 const ORG_ADMIN: Permission[] = [
@@ -60,6 +63,9 @@ const ORG_ADMIN: Permission[] = [
   "payroll.enter",
   "payroll.approve",
   "payroll.period.edit",
+  "contractor.view",
+  "contractor.manage",
+  "reports.custom",
 ];
 
 const ORG_STAFF: Permission[] = [
@@ -79,6 +85,9 @@ const ORG_STAFF: Permission[] = [
   "payroll.enter",
   "payroll.approve",
   "payroll.period.edit",
+  "contractor.view",
+  "contractor.manage",
+  "reports.custom",
 ];
 
 const ORG_READ_ONLY: Permission[] = [
@@ -88,6 +97,7 @@ const ORG_READ_ONLY: Permission[] = [
   "org.audit.view",
   "employee.view",
   "payroll.view",
+  "contractor.view",
 ];
 
 const COMPANY_ADMIN: Permission[] = [
@@ -104,6 +114,9 @@ const COMPANY_ADMIN: Permission[] = [
   "payroll.enter",
   "payroll.approve",
   "payroll.period.edit",
+  "contractor.view",
+  "contractor.manage",
+  "reports.custom",
 ];
 
 const PAYROLL_PREPARER: Permission[] = [
@@ -114,6 +127,8 @@ const PAYROLL_PREPARER: Permission[] = [
   "payroll.view",
   "payroll.enter",
   "payroll.period.edit",
+  "contractor.view",
+  "contractor.manage",
 ];
 
 const PAYROLL_APPROVER: Permission[] = [
@@ -124,12 +139,15 @@ const PAYROLL_APPROVER: Permission[] = [
   "payroll.enter",
   "payroll.approve",
   "payroll.period.edit",
+  "contractor.view",
+  "reports.custom",
 ];
 
 const COMPANY_VIEWER: Permission[] = [
   "company.view",
   "employee.view",
   "payroll.view",
+  "contractor.view",
 ];
 
 export function normalizeOrgRole(role: OrgRole): OrgRole {
