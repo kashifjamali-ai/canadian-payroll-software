@@ -32,6 +32,7 @@ export const WIZARD_STEPS = [
   "banking",
   "vacation",
   "documents",
+  "items",
   "review",
 ] as const;
 
@@ -86,7 +87,11 @@ export const wizardStepSchemas = {
     originalHireDate: z.string().datetime().optional().nullable(),
     rehireDate: z.string().datetime().optional().nullable(),
     payrollGroup: z.string().trim().max(80).optional().nullable(),
+    payGroupId: z.string().trim().max(40).optional().nullable(),
     payrollActive: z.boolean().optional(),
+  }),
+  items: z.object({
+    selectedPayCodes: z.array(z.string().trim().min(1).max(40)).max(100).optional(),
   }),
   compensation: z.object({
     payType: z.nativeEnum(PayType).optional(),
@@ -209,6 +214,21 @@ export async function applyWizardStep(
 
   if (step === "employment") {
     const e = data as WizardStepPayload["employment"];
+    if (e.payGroupId) {
+      const employee = await prisma.employee.findUnique({
+        where: { id: employeeId },
+        select: { companyId: true },
+      });
+      const owned = employee
+        ? await prisma.payGroup.findFirst({
+            where: { id: e.payGroupId, companyId: employee.companyId },
+            select: { id: true },
+          })
+        : null;
+      if (!owned) {
+        return { ok: false as const, error: "Invalid pay group." };
+      }
+    }
     Object.assign(employeeUpdate, {
       status: e.status,
       positionTitle: e.positionTitle,
@@ -221,6 +241,18 @@ export async function applyWizardStep(
       rehireDate: parseDate(e.rehireDate),
       payrollGroup: e.payrollGroup,
       payrollActive: e.payrollActive,
+      ...(e.payGroupId !== undefined
+        ? e.payGroupId
+          ? { payGroup: { connect: { id: e.payGroupId } } }
+          : { payGroup: { disconnect: true } }
+        : {}),
+    });
+  }
+
+  if (step === "items") {
+    const i = data as WizardStepPayload["items"];
+    Object.assign(employeeUpdate, {
+      selectedPayCodes: i.selectedPayCodes ?? [],
     });
   }
 

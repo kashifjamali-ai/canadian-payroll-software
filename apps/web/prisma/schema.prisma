@@ -119,12 +119,28 @@ model Company {
   activityEvents      ActivityEvent[]
   notifications       Notification[]
   employees           Employee[]
+  payGroups           PayGroup[]
   payPeriods          PayPeriod[]
   payRuns             PayRun[]
   craFilings          CraFiling[]
 
   @@index([organizationId])
   @@index([clientStatus])
+}
+
+/// Pay frequency group — every employee belongs to at most one (Sprint 2 foundation).
+model PayGroup {
+  id         String     @id @default(cuid())
+  companyId  String
+  name       String
+  frequency  String
+  createdAt  DateTime   @default(now())
+  updatedAt  DateTime   @updatedAt
+  company    Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employees  Employee[]
+
+  @@unique([companyId, name])
+  @@index([companyId])
 }
 
 model CompanyPayrollFoundation {
@@ -562,7 +578,11 @@ model Employee {
   basePayAmount            Decimal?       @db.Decimal(12, 2)
   payFrequency             String?
   paymentMethod            String?
+  /// Legacy free-text group label; prefer payGroupId when set.
   payrollGroup             String?
+  payGroupId               String?
+  /// Selected company item-library codes (income/deduction/benefit) for this employee.
+  selectedPayCodes         Json?
   payrollActive            Boolean        @default(true)
   hireDate                 DateTime?
   originalHireDate         DateTime?
@@ -582,6 +602,7 @@ model Employee {
   createdAt                DateTime       @default(now())
   updatedAt                DateTime       @updatedAt
   company                  Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  payGroup                 PayGroup?      @relation(fields: [payGroupId], references: [id], onDelete: SetNull)
   employments              Employment[]
   earningComponents        EmployeeEarningComponent[]
   banking                  EmployeeBanking?
@@ -597,6 +618,7 @@ model Employee {
   @@unique([companyId, employeeNumber])
   @@index([companyId, status])
   @@index([companyId, isDraft])
+  @@index([payGroupId])
 }
 
 model EmployeeEarningComponent {

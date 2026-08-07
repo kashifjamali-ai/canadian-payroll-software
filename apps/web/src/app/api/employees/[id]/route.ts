@@ -47,6 +47,7 @@ const patchSchema = z.object({
   postalCode: z.string().trim().max(20).optional().nullable(),
   positionTitle: z.string().trim().max(120).optional().nullable(),
   employmentType: z.nativeEnum(EmploymentType).optional(),
+  payGroupId: z.string().trim().min(1).max(40).optional().nullable(),
   payType: z.nativeEnum(PayType).optional(),
   hourlyRate: z.number().min(0).optional().nullable(),
   salaryAmount: z.number().min(0).optional().nullable(),
@@ -101,6 +102,14 @@ export async function PATCH(request: Request, context: RouteContext) {
   const companyId = ctx!.activeCompany.id;
   const previousStatus = existing.status;
 
+  if (data.payGroupId) {
+    const owned = await prisma.payGroup.findFirst({
+      where: { id: data.payGroupId, companyId },
+      select: { id: true },
+    });
+    if (!owned) return jsonError("Invalid pay group.");
+  }
+
   await prisma.employee.update({
     where: { id },
     data: {
@@ -129,6 +138,11 @@ export async function PATCH(request: Request, context: RouteContext) {
       vacationPercent: data.vacationPercent,
       vacationPayMethod: data.vacationPayMethod,
       status: data.status,
+      ...(data.payGroupId !== undefined
+        ? data.payGroupId
+          ? { payGroup: { connect: { id: data.payGroupId } } }
+          : { payGroup: { disconnect: true } }
+        : {}),
     },
   });
 

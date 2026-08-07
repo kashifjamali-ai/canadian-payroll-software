@@ -19,6 +19,14 @@ type EmployeeRow = {
   salaryAmount: number | null;
   defaultRegularHours: number | null;
   paymentMethod?: string | null;
+  payGroupId?: string | null;
+};
+
+type PayGroupRow = {
+  id: string;
+  name: string;
+  frequency: string;
+  employeeCount: number;
 };
 
 type PayItem = {
@@ -61,9 +69,20 @@ type WizardPayload = {
   wizard: {
     step: number;
     maxReachedStep: number;
+    payGroupId?: string | null;
     payFrequency: string;
     selectedEmployeeIds: string[];
+    excludedEmployeeIds?: string[];
+    changeRequestNote?: string | null;
     locked: boolean;
+  };
+  payGroups?: PayGroupRow[];
+  remittance?: {
+    remitterType: string;
+    ruleKey: string;
+    dueDate: string;
+    amount: number;
+    estimateOnly?: boolean;
   };
   employees: EmployeeRow[];
   items: PayItem[];
@@ -187,13 +206,6 @@ const ADDABLE_COLUMNS: ColumnDef[] = [
   },
 ];
 
-const FREQ_HINTS: Record<string, string> = {
-  WEEKLY: "hintWeekly",
-  BIWEEKLY: "hintBiweekly",
-  SEMIMONTHLY: "hintSemimonthly",
-  MONTHLY: "hintMonthly",
-};
-
 function money(n: number, locale: string) {
   return new Intl.NumberFormat(locale, { style: "currency", currency: "CAD" }).format(n);
 }
@@ -306,18 +318,22 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const [previewReady, setPreviewReady] = useState(false);
 
-  const [frequency, setFrequency] = useState("BIWEEKLY");
+  const [payGroupId, setPayGroupId] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [items, setItems] = useState<PayItem[]>([]);
   const [visibleColumns, setVisibleColumns] = useState<Set<string>>(new Set());
   const [menuOpen, setMenuOpen] = useState(false);
   const [detailsId, setDetailsId] = useState<string | null>(null);
   const [finished, setFinished] = useState(false);
+  const [excluded, setExcluded] = useState<Set<string>>(new Set());
+  const [changeNote, setChangeNote] = useState("");
 
   const applyPayload = useCallback((data: WizardPayload) => {
     setPayload(data);
-    setFrequency(data.wizard.payFrequency || "BIWEEKLY");
+    setPayGroupId(data.wizard.payGroupId ?? null);
     setSelected(new Set(data.wizard.selectedEmployeeIds || []));
+    setExcluded(new Set(data.wizard.excludedEmployeeIds || []));
+    if (data.wizard.changeRequestNote) setChangeNote(data.wizard.changeRequestNote);
     const rows = (data.items || []).map((row) => {
       const normalized: PayItem = {
         ...row,
@@ -376,7 +392,7 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
           body: JSON.stringify({
             action: "back",
             step: Math.max(stepParam + 1, 4),
-            payFrequency: frequency,
+            payGroupId,
             selectedEmployeeIds: Array.from(selected),
           }),
         });
@@ -399,15 +415,20 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
     setPayload((prev) =>
       prev ? { ...prev, wizard: { ...prev.wizard, step: stepParam } } : prev,
     );
-  }, [stepParam, payload, step, frequency, selected, applyPayload]);
+  }, [stepParam, payload, step, payGroupId, selected, applyPayload]);
 
   const activeColumns = useMemo(
     () => ADDABLE_COLUMNS.filter((c) => visibleColumns.has(c.id)),
     [visibleColumns],
   );
 
+  const includedItems = useMemo(
+    () => items.filter((row) => !excluded.has(row.employeeId)),
+    [items, excluded],
+  );
+
   const liveTotals = useMemo(() => {
-    const base = items.reduce(
+    const base = includedItems.reduce(
       (acc, row) => {
         const gross = row.grossPreview ?? recomputeGross(row);
         const statutory = mockStatutoryPreview(gross);
@@ -422,8 +443,22 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
       },
       { gross: 0, cpp: 0, ei: 0, tax: 0, net: 0, employerCost: 0, deductions: 0 },
     );
-    return { ...base, employeeCount: items.length, estimateOnly: true };
-  }, [items]);
+    return { ...base, employeeCount: includedItems.length, estimateOnly: true };
+  }, [includedItems]);
+
+  async function persistExclusions(next: Set<string>) {
+    setExcluded(next);
+    await apiFetch("/api/payroll/wizard", {
+      method: "PATCH",
+      body: JSON.stringify({
+        saveOnly: true,
+        step,
+        payGroupId,
+        selectedEmployeeIds: Array.from(selected),
+        excludedEmployeeIds: Array.from(next),
+      }),
+    });
+  }
 
   const detailsRow = detailsId ? items.find((r) => r.employeeId === detailsId) : null;
 
@@ -501,8 +536,8 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
     setPreviewReady(false);
   }
 
-  async function onFrequencyChange(value: string) {
-    setFrequency(value);
+  async function onPayGroupChange(value: string) {
+    setPayGroupId(value);
     setBusy(true);
     setMessage(null);
     const res = await apiFetch("/api/payroll/wizard", {
@@ -510,8 +545,7 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
       body: JSON.stringify({
         saveOnly: true,
         step: 1,
-        payFrequency: value,
-        selectedEmployeeIds: Array.from(selected),
+        payGroupId: value,
       }),
     });
     const data = await res.json();
@@ -526,7 +560,7 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
 
   async function saveProgress(next?: {
     step?: number;
-    payFrequency?: string;
+    payGroupId?: string | null;
     selectedEmployeeIds?: string[];
   }) {
     setBusy(true);
@@ -537,7 +571,9 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
         body: JSON.stringify({
           saveOnly: true,
           step: next?.step ?? step,
-          payFrequency: next?.payFrequency ?? frequency,
+          ...(next?.payGroupId !== undefined || payGroupId
+            ? { payGroupId: next?.payGroupId ?? payGroupId }
+            : {}),
           selectedEmployeeIds: next?.selectedEmployeeIds ?? Array.from(selected),
         }),
       });
@@ -634,7 +670,7 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
             action: "back",
             step,
             toStep: target,
-            payFrequency: frequency,
+            payGroupId,
             selectedEmployeeIds: Array.from(selected),
           }),
         });
@@ -670,12 +706,17 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
         if (!ok) return;
       }
 
+      if (step === 1 && !payGroupId) {
+        setMessage(t("selectPayGroupRequired"));
+        return;
+      }
+
       const res = await apiFetch("/api/payroll/wizard", {
         method: "POST",
         body: JSON.stringify({
           action: "advance",
           step,
-          payFrequency: frequency,
+          payGroupId,
           selectedEmployeeIds: Array.from(selected),
         }),
       });
@@ -704,6 +745,7 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
         body: JSON.stringify({
           action: "approve",
           expectedVersion: payload?.payRun.version,
+          excludedEmployeeIds: Array.from(excluded),
         }),
       });
       const data = await res.json();
@@ -713,6 +755,29 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
       }
       applyPayload(data);
       setFinished(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function requestChanges() {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const res = await apiFetch("/api/payroll/wizard", {
+        method: "POST",
+        body: JSON.stringify({
+          action: "request_changes",
+          note: changeNote.trim() || t("requestChangesDefault"),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setMessage(data.error || t("requestChangesFailed"));
+        return;
+      }
+      applyPayload(data);
+      router.replace("/payroll?step=3");
     } finally {
       setBusy(false);
     }
@@ -834,46 +899,62 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
           <div className="stack">
             <h2>{t("payGroupTitle")}</h2>
             <p className="muted">{t("payGroupHelp")}</p>
-            <div className="payroll-choice-grid" role="radiogroup" aria-label={t("payGroupTitle")}>
-              {PAYROLL_FREQUENCIES.map((opt) => {
-                const selectedFreq = frequency === opt.value;
-                return (
-                  <label
-                    key={opt.value}
-                    className="payroll-choice-tile"
-                    data-selected={selectedFreq}
-                  >
-                    <input
-                      type="radio"
-                      name="payFrequency"
-                      value={opt.value}
-                      checked={selectedFreq}
-                      disabled={locked || busy}
-                      onChange={() => void onFrequencyChange(opt.value)}
-                    />
-                    <span className="payroll-choice-radio" aria-hidden />
-                    <span className="payroll-choice-copy">
-                      <strong>{freqLabel(opt.value)}</strong>
-                      <span className="muted">
-                        {t((FREQ_HINTS[opt.value] || "hintBiweekly") as "hintBiweekly")}
-                      </span>
-                    </span>
-                  </label>
-                );
-              })}
-            </div>
-            <div className="payroll-meta-grid">
-              <div>
-                <span className="muted">{t("payPeriod")}</span>
-                <strong>
-                  {formatDate(period.startDate, locale)} – {formatDate(period.endDate, locale)}
-                </strong>
+            {(payload.payGroups?.length ?? 0) === 0 ? (
+              <div className="stack">
+                <p>{t("noPayGroups")}</p>
+                <p className="muted">{t("noPayGroupsHelp")}</p>
+                <Link href="/company-settings?tab=payGroups" className="button-primary">
+                  {t("goToPayGroups")}
+                </Link>
               </div>
-              <div>
-                <span className="muted">{t("paymentDate")}</span>
-                <strong>{formatDate(period.payDate, locale)}</strong>
-              </div>
-            </div>
+            ) : (
+              <>
+                <div className="payroll-choice-grid" role="radiogroup" aria-label={t("payGroupTitle")}>
+                  {(payload.payGroups || []).map((group) => {
+                    const selectedGroup = payGroupId === group.id;
+                    return (
+                      <label
+                        key={group.id}
+                        className="payroll-choice-tile"
+                        data-selected={selectedGroup}
+                      >
+                        <input
+                          type="radio"
+                          name="payGroupId"
+                          value={group.id}
+                          checked={selectedGroup}
+                          disabled={locked || busy}
+                          onChange={() => void onPayGroupChange(group.id)}
+                        />
+                        <span className="payroll-choice-radio" aria-hidden />
+                        <span className="payroll-choice-copy">
+                          <strong>{group.name}</strong>
+                          <span className="muted">
+                            {freqLabel(group.frequency)}
+                            {" · "}
+                            {t("payGroupEmployeeCount", { count: group.employeeCount })}
+                          </span>
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+                {payGroupId ? (
+                  <div className="payroll-meta-grid">
+                    <div>
+                      <span className="muted">{t("payPeriod")}</span>
+                      <strong>
+                        {formatDate(period.startDate, locale)} – {formatDate(period.endDate, locale)}
+                      </strong>
+                    </div>
+                    <div>
+                      <span className="muted">{t("paymentDate")}</span>
+                      <strong>{formatDate(period.payDate, locale)}</strong>
+                    </div>
+                  </div>
+                ) : null}
+              </>
+            )}
           </div>
         ) : null}
 
@@ -899,10 +980,15 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
             </div>
             {payload.employees.length === 0 ? (
               <div className="stack">
-                <p className="muted">{t("noEmployees")}</p>
-                <Link href="/employees/new" className="button-secondary">
-                  {t("addEmployee")}
-                </Link>
+                <p className="muted">{t("noEmployeesInPayGroup")}</p>
+                <div className="inline-actions">
+                  <Link href="/employees" className="button-secondary">
+                    {t("assignEmployees")}
+                  </Link>
+                  <Link href="/employees/new" className="button-secondary">
+                    {t("addEmployee")}
+                  </Link>
+                </div>
               </div>
             ) : (
               <ul className="payroll-employee-list">
@@ -1107,6 +1193,11 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
           <div className="stack">
             <h2>{t("reviewTitle")}</h2>
             <p className="muted">{t("reviewHelp")}</p>
+            {payload.wizard.changeRequestNote ? (
+              <p className="banner-warn" role="status">
+                {t("changeRequestBanner", { note: payload.wizard.changeRequestNote })}
+              </p>
+            ) : null}
 
             <div className="payroll-summary-inline" aria-label={t("reviewTitle")}>
               <span>
@@ -1151,59 +1242,95 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
             </dl>
             <p className="field-hint">{t("estimateNote")}</p>
 
-            <div className="table-wrap">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>{t("colEmployee")}</th>
-                    <th>{t("grossPay")}</th>
-                    <th>{t("tax")}</th>
-                    <th>{t("deductions")}</th>
-                    <th>{t("netPay")}</th>
-                    <th>{t("colDetails")}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {items.map((row) => {
-                    const statutory = mockStatutoryPreview(row.grossPreview ?? 0);
-                    const ded = deductionTotal(row);
-                    return (
-                      <tr key={row.employeeId}>
-                        <td>{row.name}</td>
-                        <td className="tabular">{money(statutory.grossPay, locale)}</td>
-                        <td className="tabular">
-                          {money(statutory.tax + statutory.cpp + statutory.ei, locale)}
-                        </td>
-                        <td className="tabular">{money(ded, locale)}</td>
-                        <td className="tabular">{money(employeeNet(row), locale)}</td>
-                        <td>
-                          <button
-                            type="button"
-                            className="button-secondary button-compact"
-                            onClick={() => setDetailsId(row.employeeId)}
-                          >
-                            {t("viewDetails")}
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-
-            {warnings.length > 0 ? (
-              <div className="stack">
-                <h3>{t("warningsTitle")}</h3>
-                <ul className="issue-list">
-                  {warnings.map((w, idx) => (
-                    <li key={`${w.code}-${w.employeeId || idx}`}>{warningText(w)}</li>
-                  ))}
-                </ul>
+            <div className="payroll-review-split">
+              <div className="table-wrap">
+                <table className="data-table data-table-compact">
+                  <thead>
+                    <tr>
+                      <th>{t("colEmployee")}</th>
+                      <th>{t("grossPay")}</th>
+                      <th>{t("netPay")}</th>
+                      <th>{t("colFlag")}</th>
+                      <th>{t("colDetails")}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {items.map((row) => {
+                      const statutory = mockStatutoryPreview(row.grossPreview ?? 0);
+                      const flagged = warnings.some((w) => w.employeeId === row.employeeId);
+                      const isExcluded = excluded.has(row.employeeId);
+                      return (
+                        <tr key={row.employeeId} data-excluded={isExcluded}>
+                          <td>
+                            {row.name}
+                            {isExcluded ? (
+                              <span className="badge neutral">{t("excluded")}</span>
+                            ) : null}
+                          </td>
+                          <td className="tabular">{money(statutory.grossPay, locale)}</td>
+                          <td className="tabular">{money(employeeNet(row), locale)}</td>
+                          <td>
+                            {flagged ? (
+                              <button
+                                type="button"
+                                className="button-link"
+                                disabled={locked || busy}
+                                onClick={() => {
+                                  const next = new Set(excluded);
+                                  if (next.has(row.employeeId)) next.delete(row.employeeId);
+                                  else next.add(row.employeeId);
+                                  void persistExclusions(next);
+                                }}
+                              >
+                                {isExcluded ? t("includeEmployee") : t("excludeEmployee")}
+                              </button>
+                            ) : (
+                              <span className="muted">—</span>
+                            )}
+                          </td>
+                          <td>
+                            <button
+                              type="button"
+                              className="button-secondary button-compact"
+                              onClick={() => setDetailsId(row.employeeId)}
+                            >
+                              {t("viewDetails")}
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
-            ) : (
-              <p className="muted">{t("noWarnings")}</p>
-            )}
+              <aside className="card stack payroll-review-pane">
+                <h3>{t("warningsTitle")}</h3>
+                {warnings.length > 0 ? (
+                  <ul className="issue-list">
+                    {warnings.map((w, idx) => (
+                      <li key={`${w.code}-${w.employeeId || idx}`}>
+                        {warningText(w)}
+                        {w.employeeId ? (
+                          <>
+                            {" "}
+                            <button
+                              type="button"
+                              className="button-link"
+                              onClick={() => setDetailsId(w.employeeId!)}
+                            >
+                              {t("viewDetails")}
+                            </button>
+                          </>
+                        ) : null}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="muted">{t("noWarnings")}</p>
+                )}
+                <p className="field-hint">{t("excludeHint")}</p>
+              </aside>
+            </div>
           </div>
         ) : null}
 
@@ -1231,12 +1358,47 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
                 <strong>{money(liveTotals.net, locale)}</strong>
               </span>
             </div>
+            {payload.remittance ? (
+              <div className="settings-callout" role="status">
+                <strong>{t("remittanceBeforeConfirm")}</strong>
+                <p style={{ margin: "0.35rem 0 0" }}>
+                  {t("remittanceAmountDue", {
+                    amount: money(payload.remittance.amount, locale),
+                    date: formatDate(payload.remittance.dueDate, locale),
+                  })}
+                </p>
+                <p className="muted field-hint" style={{ margin: "0.25rem 0 0" }}>
+                  {tOptions(payload.remittance.ruleKey as "remitterRegularHint")}
+                </p>
+              </div>
+            ) : null}
             <ul className="checklist checklist-pending">
               <li>{t("willApprove")}</li>
               <li>{t("willStubs")}</li>
               <li>{t("willJournal")}</li>
             </ul>
             <p className="field-hint">{t("approveLockNote")}</p>
+            {payload.payRun.status === "REVIEW" ? (
+              <div className="stack">
+                <label>
+                  {t("requestChangesNote")}
+                  <textarea
+                    rows={3}
+                    value={changeNote}
+                    onChange={(e) => setChangeNote(e.target.value)}
+                    placeholder={t("requestChangesPlaceholder")}
+                  />
+                </label>
+                <button
+                  type="button"
+                  className="button-secondary"
+                  disabled={busy || locked}
+                  onClick={() => void requestChanges()}
+                >
+                  {t("requestChanges")}
+                </button>
+              </div>
+            ) : null}
           </div>
         ) : null}
       </div>
@@ -1279,7 +1441,12 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
               <button
                 type="button"
                 className="button-primary"
-                disabled={busy || locked}
+                disabled={
+                  busy ||
+                  locked ||
+                  (step === 1 && (!payGroupId || (payload?.payGroups?.length ?? 0) === 0)) ||
+                  (step === 2 && selected.size === 0)
+                }
                 onClick={() => void goNext()}
               >
                 {step === 4 ? t("continueApprove") : t("next")}

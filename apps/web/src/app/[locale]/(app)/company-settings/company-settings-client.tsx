@@ -16,6 +16,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { StatusBadge } from "@/components/shell/status-badge";
 import { CompanyBrandingSection } from "./company-branding-section";
 import { CompanyPayCodesSection } from "./company-pay-codes-section";
+import { CompanyPayGroupsSection } from "./company-pay-groups-section";
 import {
   CompanyPayrollFoundationSection,
   type PayrollFoundationState,
@@ -71,6 +72,7 @@ type SettingsTab =
   | "taxAccounts"
   | "branding"
   | "payrollSettings"
+  | "payGroups"
   | "payrollConfig"
   | "usersAccess"
   | "accountantAccess"
@@ -82,12 +84,21 @@ const TAB_IDS: SettingsTab[] = [
   "taxAccounts",
   "branding",
   "payrollSettings",
+  "payGroups",
   "payrollConfig",
   "usersAccess",
   "accountantAccess",
   "documents",
   "auditLog",
 ];
+
+type CompanyMember = {
+  id: string;
+  userId: string;
+  role: string;
+  email: string;
+  name: string;
+};
 
 const TAB_ALIASES: Record<string, SettingsTab> = {
   general: "profile",
@@ -129,6 +140,7 @@ export function CompanySettingsClient({
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
+  const [members, setMembers] = useState<CompanyMember[]>([]);
 
   useEffect(() => {
     setTab(resolveTab(tabParam));
@@ -147,12 +159,20 @@ export function CompanySettingsClient({
       .catch(() => {});
   }, []);
 
+  const loadMembers = useCallback(() => {
+    fetch("/api/companies/current/members")
+      .then((r) => (r.ok ? r.json() : { members: [] }))
+      .then((data) => setMembers(data.members || []))
+      .catch(() => setMembers([]));
+  }, []);
+
   useEffect(() => {
     fetch("/api/companies/current")
       .then((r) => r.json())
       .then((data) => setCompany(data.company || {}));
     loadInvitations();
-  }, [loadInvitations]);
+    loadMembers();
+  }, [loadInvitations, loadMembers]);
 
   useEffect(() => {
     if (tab !== "auditLog") return;
@@ -602,6 +622,10 @@ export function CompanySettingsClient({
         />
       ) : null}
 
+      {tab === "payGroups" ? (
+        <CompanyPayGroupsSection onSaved={() => setMessage(t("saved"))} />
+      ) : null}
+
       {tab === "payrollConfig" ? (
         <CompanyPayCodesSection
           initialCatalog={company.payCodeCatalog}
@@ -614,6 +638,35 @@ export function CompanySettingsClient({
           <section className="card stack settings-compact-card">
             <h2>{t("usersAccess")}</h2>
             <p className="muted">{t("usersAccessNote")}</p>
+            <h3>{t("currentAccess")}</h3>
+            {members.length === 0 ? (
+              <p className="muted">{t("noMembers")}</p>
+            ) : (
+              <div className="table-wrap">
+                <table className="data-table data-table-compact">
+                  <thead>
+                    <tr>
+                      <th>{t("memberName")}</th>
+                      <th>{t("inviteEmail")}</th>
+                      <th>{t("yourRole")}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {members.map((m) => (
+                      <tr key={m.id}>
+                        <td>{m.name}</td>
+                        <td>{m.email}</td>
+                        <td>{friendlyCompanyRole(m.role)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+          <section className="card stack settings-compact-card">
+            <h3>{t("inviteAccess")}</h3>
+            <p className="muted">{t("inviteAccessNote")}</p>
             <div className="permissions-role-grid">
               {COMPANY_INVITE_ROLE_OPTIONS.map((opt) => (
                 <button
@@ -629,8 +682,6 @@ export function CompanySettingsClient({
               ))}
             </div>
             {renderInviteForm(COMPANY_INVITE_ROLE_OPTIONS, "EMPLOYER_USER")}
-          </section>
-          <section className="card stack settings-compact-card">
             <h3>{t("pendingInvites")}</h3>
             {renderInvitationsTable("EMPLOYER_USER")}
           </section>

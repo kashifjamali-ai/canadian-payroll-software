@@ -45,6 +45,7 @@ type EmployeeDetail = {
   status: string;
   positionTitle: string | null;
   employmentType: string;
+  payGroupId?: string | null;
   payType: string;
   hourlyRate: number | null;
   salaryAmount: number | null;
@@ -118,6 +119,9 @@ export function EmployeeDetailClient({
   const [tab, setTab] = useState<Tab>("overview");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [payGroups, setPayGroups] = useState<Array<{ id: string; name: string; frequency: string }>>(
+    [],
+  );
   const [message, setMessage] = useState<string | null>(null);
   const [docTitle, setDocTitle] = useState("");
   const [docCategory, setDocCategory] = useState("GENERAL");
@@ -143,6 +147,13 @@ export function EmployeeDetailClient({
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(() => {
+    fetch("/api/pay-groups")
+      .then((r) => (r.ok ? r.json() : { payGroups: [] }))
+      .then((data) => setPayGroups(data.payGroups || []))
+      .catch(() => setPayGroups([]));
+  }, []);
 
   useEffect(() => {
     if (tab !== "payrollHistory") return;
@@ -459,6 +470,7 @@ export function EmployeeDetailClient({
             save({
               positionTitle: employee.positionTitle,
               employmentType: employee.employmentType,
+              payGroupId: employee.payGroupId || null,
               hireDate: employee.hireDate,
               terminationDate: employee.terminationDate,
             });
@@ -484,6 +496,21 @@ export function EmployeeDetailClient({
                 </option>
               ))}
             </select>
+          </label>
+          <label>
+            {t("payGroup")}
+            <select
+              value={employee.payGroupId || ""}
+              onChange={(e) => updateField("payGroupId", e.target.value || null)}
+            >
+              <option value="">{t("payGroupNone")}</option>
+              {payGroups.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.name}
+                </option>
+              ))}
+            </select>
+            <span className="field-hint">{t("payGroupHint")}</span>
           </label>
           <label>
             {t("hireDate")}

@@ -27,31 +27,64 @@ import {
   parseWizardState,
   type PayrollWizardState,
 } from "@/lib/payroll/wizard-state";
+import { remittanceDueDate, remittanceRuleLabelKey } from "@/lib/payroll/remittance-due";
 import { isPayrollFrequency } from "@/lib/payroll-options";
 import { prisma } from "@/lib/prisma";
 
 const patchSchema = z.object({
   step: z.number().int().min(1).max(5).optional(),
+  payGroupId: z.string().trim().min(1).max(40).optional().nullable(),
   payFrequency: z.string().optional(),
   selectedEmployeeIds: z.array(z.string()).optional(),
+  excludedEmployeeIds: z.array(z.string()).optional(),
   /** Persist progress without advancing UI. */
   saveOnly: z.boolean().optional(),
 });
 
 const postSchema = z.object({
-  action: z.enum(["advance", "back", "submit_review", "approve", "save"]),
+  action: z.enum([
+    "advance",
+    "back",
+    "submit_review",
+    "approve",
+    "save",
+    "request_changes",
+  ]),
   step: z.number().int().min(1).max(5).optional(),
   /** Explicit destination when navigating backward (e.g. jump to pay group). */
   toStep: z.number().int().min(1).max(5).optional(),
+  payGroupId: z.string().trim().min(1).max(40).optional().nullable(),
   payFrequency: z.string().optional(),
   selectedEmployeeIds: z.array(z.string()).optional(),
+  excludedEmployeeIds: z.array(z.string()).optional(),
+  note: z.string().trim().max(2000).optional(),
   expectedVersion: z.number().int().optional().nullable(),
 });
 
-async function loadEmployees(companyId: string) {
+async function loadPayGroups(companyId: string) {
+  return prisma.payGroup.findMany({
+    where: { companyId },
+    orderBy: { name: "asc" },
+    include: { _count: { select: { employees: true } } },
+  });
+}
+
+async function resolvePayGroup(
+  companyId: string,
+  payGroupId: string | null | undefined,
+) {
+  if (!payGroupId) return null;
+  return prisma.payGroup.findFirst({
+    where: { id: payGroupId, companyId },
+  });
+}
+
+async function loadEmployees(companyId: string, payGroupId: string | null) {
+  if (!payGroupId) return [];
   return prisma.employee.findMany({
     where: {
       companyId,
+      payGroupId,
       status: EmployeeStatus.ACTIVE,
       payrollActive: true,
       isDraft: false,
@@ -69,6 +102,7 @@ async function loadEmployees(companyId: string) {
       defaultRegularHours: true,
       overtimeMultiplier: true,
       paymentMethod: true,
+      payGroupId: true,
     },
   });
 }
@@ -78,10 +112,29 @@ async function syncSelectedEmployees(
   companyId: string,
   selectedIds: string[],
   frequency: PayrollWizardState["payFrequency"],
+  payGroupId: string | null,
 ) {
+  if (!payGroupId) {
+    const existing = await prisma.payrollItem.findMany({
+      where: { payRunId },
+      select: { id: true },
+    });
+    if (existing.length) {
+      await prisma.payrollItem.deleteMany({
+        where: { id: { in: existing.map((i) => i.id) } },
+      });
+    }
+    await prisma.payRun.update({
+      where: { id: payRunId },
+      data: { employeeCount: 0 },
+    });
+    return [] as string[];
+  }
+
   const employees = await prisma.employee.findMany({
     where: {
       companyId,
+      payGroupId,
       id: { in: selectedIds },
       status: EmployeeStatus.ACTIVE,
       payrollActive: true,
@@ -151,7 +204,7 @@ async function applyFrequencyAndPeriod(
   payPeriodId: string,
   payRunEditable: boolean,
   frequency: PayrollWizardState["payFrequency"],
-) {
+): Promise<{ error: string } | null> {
   await prisma.companyPayrollFoundation.upsert({
     where: { companyId },
     create: { companyId, payrollFrequency: frequency },
@@ -189,29 +242,53 @@ async function buildWizardPayload(companyId: string) {
   const { payRun } = await getOrCreateCurrentPayRun(companyId);
   const foundation = await prisma.companyPayrollFoundation.findUnique({
     where: { companyId },
-    select: { payrollFrequency: true },
+    select: { payrollFrequency: true, remitterType: true },
   });
   const fallbackFreq =
     foundation?.payrollFrequency && isPayrollFrequency(foundation.payrollFrequency)
       ? foundation.payrollFrequency
       : "BIWEEKLY";
 
+  const payGroups = await loadPayGroups(companyId);
   const wizardState = parseWizardState(payRun.wizardState, fallbackFreq);
   if (!wizardState.payFrequency) wizardState.payFrequency = fallbackFreq;
 
-  const employees = await loadEmployees(companyId);
+  // Drop stale pay group ids (deleted groups) so the UI prompts a fresh choice.
+  if (
+    wizardState.payGroupId &&
+    !payGroups.some((g) => g.id === wizardState.payGroupId)
+  ) {
+    wizardState.payGroupId = null;
+    wizardState.selectedEmployeeIds = [];
+    wizardState.excludedEmployeeIds = [];
+  }
+
+  const selectedGroup = wizardState.payGroupId
+    ? payGroups.find((g) => g.id === wizardState.payGroupId) || null
+    : null;
+  if (selectedGroup && isPayrollFrequency(selectedGroup.frequency)) {
+    wizardState.payFrequency = selectedGroup.frequency;
+  }
+
+  const employees = await loadEmployees(companyId, wizardState.payGroupId);
+  const employeeIdSet = new Set(employees.map((e) => e.id));
   const items = await prisma.payrollItem.findMany({
     where: { payRunId: payRun.id },
     include: { employee: true },
     orderBy: { employee: { lastName: "asc" } },
   });
+  // Only surface items for the selected pay group.
+  const groupItems = items.filter((i) => employeeIdSet.has(i.employeeId));
 
-  const selectedIds =
+  const selectedIds = (
     wizardState.selectedEmployeeIds.length > 0
       ? wizardState.selectedEmployeeIds
-      : items.length > 0
-        ? items.map((i) => i.employeeId)
-        : employees.map((e) => e.id);
+      : groupItems.length > 0
+        ? groupItems.map((i) => i.employeeId)
+        : employees.map((e) => e.id)
+  ).filter((id) => employeeIdSet.has(id));
+  const excludedIds = wizardState.excludedEmployeeIds.filter((id) => selectedIds.includes(id));
+  const includedItems = groupItems.filter((i) => !excludedIds.includes(i.employeeId));
 
   const domain = toDomainPayRunStatus(payRun.status);
   const locked =
@@ -226,7 +303,7 @@ async function buildWizardPayload(companyId: string) {
       : Math.max(wizardState.maxReachedStep, domain.status === "REVIEW" ? 4 : 1);
   const step = clampWizardStep(payRun.wizardStep ?? 1, maxReached, domain.status === "COMPLETED");
 
-  const totals = items.reduce(
+  const totals = includedItems.reduce(
     (acc, item) => {
       const gross = item.grossPreview ? Number(item.grossPreview) : 0;
       const statutory = mockStatutoryPreview(gross);
@@ -241,20 +318,47 @@ async function buildWizardPayload(companyId: string) {
     { gross: 0, cpp: 0, ei: 0, tax: 0, net: 0, employerCost: 0 },
   );
 
-  const validation = await validatePayRunInternal(payRun.id, companyId);
+  const remittanceAmount =
+    totals.cpp * 2 + totals.ei * 2.4 + totals.tax;
+  const remitterType = foundation?.remitterType || "REGULAR";
+  const dueDate = remittanceDueDate(payRun.payPeriod.payDate, remitterType);
+
+  const validation = await validatePayRunInternal(payRun.id, companyId, {
+    employeeIds: selectedIds.filter((id) => !excludedIds.includes(id)),
+  });
 
   return {
     payRun: serializePayRunContext({
       ...payRun,
       wizardStep: step,
-      wizardState: { ...wizardState, selectedEmployeeIds: selectedIds },
+      wizardState: {
+        ...wizardState,
+        selectedEmployeeIds: selectedIds,
+        excludedEmployeeIds: excludedIds,
+      },
     }),
     wizard: {
       step,
       maxReachedStep: maxReached,
+      payGroupId: wizardState.payGroupId,
       payFrequency: wizardState.payFrequency,
       selectedEmployeeIds: selectedIds,
+      excludedEmployeeIds: excludedIds,
+      changeRequestNote: wizardState.changeRequestNote ?? null,
       locked,
+    },
+    payGroups: payGroups.map((g) => ({
+      id: g.id,
+      name: g.name,
+      frequency: g.frequency,
+      employeeCount: g._count.employees,
+    })),
+    remittance: {
+      remitterType,
+      ruleKey: remittanceRuleLabelKey(remitterType),
+      dueDate: dueDate.toISOString(),
+      amount: remittanceAmount,
+      estimateOnly: true,
     },
     employees: employees.map((e) => ({
       id: e.id,
@@ -264,17 +368,64 @@ async function buildWizardPayload(companyId: string) {
       salaryAmount: e.salaryAmount ? Number(e.salaryAmount) : null,
       defaultRegularHours: e.defaultRegularHours ? Number(e.defaultRegularHours) : null,
       paymentMethod: e.paymentMethod,
+      payGroupId: e.payGroupId,
     })),
-    items: items.map(serializePayrollItem),
+    items: groupItems.map(serializePayrollItem),
     totals: {
       ...totals,
-      employeeCount: items.length,
+      employeeCount: includedItems.length,
       estimateOnly: true,
     },
     warnings: validation.warnings,
     errors: validation.errors,
     validationOk: validation.ok,
   };
+}
+
+/** Apply a company pay group selection: frequency defaults + employee scope reset. */
+async function applyPayGroupSelection(
+  companyId: string,
+  payPeriodId: string,
+  payRunId: string,
+  payRunEditable: boolean,
+  state: PayrollWizardState,
+  payGroupId: string,
+): Promise<{ error: string } | null> {
+  const group = await resolvePayGroup(companyId, payGroupId);
+  if (!group) return { error: "Select a valid pay group." };
+  if (!isPayrollFrequency(group.frequency)) {
+    return { error: "This pay group has an invalid frequency. Fix it under Company → Pay groups." };
+  }
+
+  const previousGroupId = state.payGroupId;
+  state.payGroupId = group.id;
+  state.payFrequency = group.frequency;
+
+  const periodError = await applyFrequencyAndPeriod(
+    companyId,
+    payPeriodId,
+    payRunEditable,
+    state.payFrequency,
+  );
+  if (periodError) return periodError;
+
+  // When the pay group changes, reset selection to everyone in that group.
+  if (previousGroupId !== group.id || state.selectedEmployeeIds.length === 0) {
+    const inGroup = await loadEmployees(companyId, group.id);
+    state.selectedEmployeeIds = inGroup.map((e) => e.id);
+    state.excludedEmployeeIds = [];
+    if (payRunEditable) {
+      state.selectedEmployeeIds = await syncSelectedEmployees(
+        payRunId,
+        companyId,
+        state.selectedEmployeeIds,
+        state.payFrequency,
+        state.payGroupId,
+      );
+    }
+  }
+
+  return null;
 }
 
 async function persistWizard(
@@ -332,31 +483,51 @@ export async function PATCH(request: Request) {
       ? foundation.payrollFrequency
       : "BIWEEKLY";
   const state = parseWizardState(payRun.wizardState, fallback);
+  const editable = isEditablePayRunStatus(payRun.status);
 
-  if (parsed.data.payFrequency) {
-    if (!isPayrollFrequency(parsed.data.payFrequency)) {
-      return jsonError("Invalid pay frequency.");
+  if (parsed.data.payGroupId !== undefined) {
+    if (!parsed.data.payGroupId) {
+      return jsonError("Select a pay group to continue.");
     }
-    state.payFrequency = parsed.data.payFrequency;
-    const periodError = await applyFrequencyAndPeriod(
+    const groupError = await applyPayGroupSelection(
       companyId,
       payPeriod.id,
-      isEditablePayRunStatus(payRun.status),
-      state.payFrequency,
+      payRun.id,
+      editable,
+      state,
+      parsed.data.payGroupId,
     );
-    if (periodError) return jsonError(periodError.error);
+    if (groupError) return jsonError(groupError.error);
+  } else if (parsed.data.payFrequency) {
+    // Frequency alone is not a pay-group selector; ignore bare frequency changes
+    // unless a pay group is already chosen (period tweaks stay on #2).
+    if (!state.payGroupId) {
+      return jsonError("Select a pay group before continuing.");
+    }
   }
 
   if (parsed.data.selectedEmployeeIds) {
-    if (!isEditablePayRunStatus(payRun.status)) {
+    if (!editable) {
       return jsonError("Cannot change employees on a locked payroll.", 400);
     }
-    state.selectedEmployeeIds = await syncSelectedEmployees(
-      payRun.id,
-      companyId,
-      parsed.data.selectedEmployeeIds,
-      state.payFrequency,
-    );
+    if (!state.payGroupId) {
+      if (parsed.data.selectedEmployeeIds.length > 0) {
+        return jsonError("Select a pay group before choosing employees.");
+      }
+      state.selectedEmployeeIds = [];
+    } else {
+      state.selectedEmployeeIds = await syncSelectedEmployees(
+        payRun.id,
+        companyId,
+        parsed.data.selectedEmployeeIds,
+        state.payFrequency,
+        state.payGroupId,
+      );
+    }
+  }
+
+  if (parsed.data.excludedEmployeeIds) {
+    state.excludedEmployeeIds = [...new Set(parsed.data.excludedEmployeeIds)];
   }
 
   const nextStep = parsed.data.step ?? payRun.wizardStep ?? 1;
@@ -380,7 +551,11 @@ export async function PATCH(request: Request) {
     companyId,
     entityType: "PayRun",
     entityId: payRun.id,
-    metadata: { step: nextStep, saveOnly: Boolean(parsed.data.saveOnly) },
+    metadata: {
+      step: nextStep,
+      saveOnly: Boolean(parsed.data.saveOnly),
+      payGroupId: state.payGroupId,
+    },
     ...meta,
   });
 
@@ -437,36 +612,105 @@ export async function POST(request: Request) {
 
     state.maxReachedStep = 5;
     await persistWizard(payRun.id, 5, state);
+    const meta = requestMeta(request);
+    await recordActivity({
+      summary: "Payroll approved",
+      action: "payroll.approved",
+      actorUserId: ctx!.user.id,
+      organizationId: ctx!.organization?.id,
+      companyId,
+      entityType: "PayRun",
+      entityId: payRun.id,
+      ...meta,
+    });
+    await writeAuditLog({
+      action: "payroll.approved",
+      actorUserId: ctx!.user.id,
+      organizationId: ctx!.organization?.id,
+      companyId,
+      entityType: "PayRun",
+      entityId: payRun.id,
+      metadata: { step: 5 },
+      ...meta,
+    });
     return jsonOk({
       ...(await buildWizardPayload(companyId)),
       finished: true,
     });
   }
 
+  if (parsed.data.action === "request_changes") {
+    const approveError = requirePermission(ctx!, "payroll.approve");
+    if (approveError) return approveError;
+    if (payRun.status !== PayRunStatus.REVIEW) {
+      return jsonError("Only a submitted payroll can be returned for changes.", 400);
+    }
+    const note = parsed.data.note?.trim() || "";
+    state.changeRequestNote = note || "Changes requested";
+    state.maxReachedStep = Math.max(state.maxReachedStep, 3);
+    await prisma.payRun.update({
+      where: { id: payRun.id },
+      data: { status: PayRunStatus.HOURS_ENTRY },
+    });
+    await persistWizard(payRun.id, 3, state);
+    const meta = requestMeta(request);
+    await recordActivity({
+      summary: `Payroll changes requested${note ? `: ${note}` : ""}`,
+      action: "payroll.changes_requested",
+      actorUserId: ctx!.user.id,
+      organizationId: ctx!.organization?.id,
+      companyId,
+      entityType: "PayRun",
+      entityId: payRun.id,
+      ...meta,
+    });
+    await writeAuditLog({
+      action: "payroll.changes_requested",
+      actorUserId: ctx!.user.id,
+      organizationId: ctx!.organization?.id,
+      companyId,
+      entityType: "PayRun",
+      entityId: payRun.id,
+      metadata: { note },
+      ...meta,
+    });
+    return jsonOk(await buildWizardPayload(companyId));
+  }
+
   const enterError = requirePermission(ctx!, "payroll.enter");
   if (enterError) return enterError;
 
-  if (parsed.data.payFrequency) {
-    if (!isPayrollFrequency(parsed.data.payFrequency)) {
-      return jsonError("Invalid pay frequency.");
-    }
-    state.payFrequency = parsed.data.payFrequency;
-    const periodError = await applyFrequencyAndPeriod(
+  if (parsed.data.payGroupId !== undefined && parsed.data.payGroupId) {
+    const groupError = await applyPayGroupSelection(
       companyId,
       payPeriod.id,
+      payRun.id,
       isEditablePayRunStatus(payRun.status),
-      state.payFrequency,
+      state,
+      parsed.data.payGroupId,
     );
-    if (periodError) return jsonError(periodError.error);
+    if (groupError) return jsonError(groupError.error);
   }
 
   if (parsed.data.selectedEmployeeIds) {
-    state.selectedEmployeeIds = await syncSelectedEmployees(
-      payRun.id,
-      companyId,
-      parsed.data.selectedEmployeeIds,
-      state.payFrequency,
-    );
+    if (!state.payGroupId) {
+      if (parsed.data.selectedEmployeeIds.length > 0) {
+        return jsonError("Select a pay group before choosing employees.");
+      }
+      state.selectedEmployeeIds = [];
+    } else {
+      state.selectedEmployeeIds = await syncSelectedEmployees(
+        payRun.id,
+        companyId,
+        parsed.data.selectedEmployeeIds,
+        state.payFrequency,
+        state.payGroupId,
+      );
+    }
+  }
+
+  if (parsed.data.excludedEmployeeIds) {
+    state.excludedEmployeeIds = [...new Set(parsed.data.excludedEmployeeIds)];
   }
 
   if (parsed.data.action === "back") {
@@ -493,7 +737,7 @@ export async function POST(request: Request) {
   if (parsed.data.action === "submit_review" || parsed.data.action === "advance") {
     const fromStep = parsed.data.step ?? step;
 
-    if (fromStep === 1 && !state.payFrequency) {
+    if (fromStep === 1 && !state.payGroupId) {
       return jsonError("Select a pay group to continue.");
     }
     if (fromStep === 2 && state.selectedEmployeeIds.length === 0) {
@@ -527,15 +771,23 @@ export async function POST(request: Request) {
 
     if (parsed.data.action === "advance") {
       if (fromStep === 1) {
-        const periodError = await applyFrequencyAndPeriod(
+        if (!state.payGroupId) {
+          return jsonError("Select a pay group to continue.");
+        }
+        const groupError = await applyPayGroupSelection(
           companyId,
           payPeriod.id,
+          payRun.id,
           isEditablePayRunStatus(payRun.status),
-          state.payFrequency,
+          state,
+          state.payGroupId,
         );
-        if (periodError) return jsonError(periodError.error);
+        if (groupError) return jsonError(groupError.error);
       }
       if (fromStep === 2) {
+        if (!state.payGroupId) {
+          return jsonError("Select a pay group to continue.");
+        }
         if (state.selectedEmployeeIds.length === 0) {
           return jsonError("Select at least one employee to continue.");
         }
@@ -544,6 +796,7 @@ export async function POST(request: Request) {
           companyId,
           state.selectedEmployeeIds,
           state.payFrequency,
+          state.payGroupId,
         );
       }
       if (fromStep === 3) {

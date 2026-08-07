@@ -90,6 +90,10 @@ export function serializeEmployeeDetail(employee: EmployeeWithRelations) {
     payFrequency: employee.payFrequency,
     paymentMethod: employee.paymentMethod,
     payrollGroup: employee.payrollGroup,
+    payGroupId: (employee as { payGroupId?: string | null }).payGroupId ?? null,
+    selectedPayCodes: Array.isArray((employee as { selectedPayCodes?: unknown }).selectedPayCodes)
+      ? ((employee as { selectedPayCodes: string[] }).selectedPayCodes)
+      : [],
     payrollActive: employee.payrollActive,
     hireDate: employee.hireDate?.toISOString() ?? null,
     originalHireDate: employee.originalHireDate?.toISOString() ?? null,

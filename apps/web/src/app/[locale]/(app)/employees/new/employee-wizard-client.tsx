@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { Link, useRouter } from "@/i18n/navigation";
 import { apiFetch } from "@/lib/auth/fetch";
 import { canStoreSin, sinNeedsYearEndVerification } from "@/lib/canada/sin";
+import { mergePayCodeCatalog } from "@/lib/payroll/pay-codes";
 import { PROVINCES } from "@/lib/provinces";
 import { PageHeader } from "@/components/shell/page-header";
 
@@ -17,6 +18,7 @@ const STEPS = [
   "banking",
   "vacation",
   "documents",
+  "items",
   "review",
 ] as const;
 
@@ -48,7 +50,13 @@ export function EmployeeWizardClient({ resumeId }: { resumeId?: string }) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [form, setForm] = useState<Record<string, string | boolean | number>>({});
+  const [form, setForm] = useState<Record<string, string | boolean | number | string[]>>({});
+  const [payGroups, setPayGroups] = useState<Array<{ id: string; name: string; frequency: string }>>(
+    [],
+  );
+  const [catalogLabels, setCatalogLabels] = useState<
+    Array<{ code: string; label: string; kind: string }>
+  >([]);
   const initStarted = useRef(false);
 
   const currentStep = STEPS[stepIdx];
@@ -100,6 +108,26 @@ export function EmployeeWizardClient({ resumeId }: { resumeId?: string }) {
         setStepIdx(Math.min(Math.max(data.employee.wizardStep - 1, 0), STEPS.length - 1));
       }
     }
+  }, []);
+
+  useEffect(() => {
+    fetch("/api/pay-groups")
+      .then((r) => (r.ok ? r.json() : { payGroups: [] }))
+      .then((data) => setPayGroups(data.payGroups || []))
+      .catch(() => setPayGroups([]));
+    fetch("/api/companies/current")
+      .then((r) => (r.ok ? r.json() : { company: null }))
+      .then((data: { company?: { payCodeCatalog?: unknown } | null }) => {
+        const catalog = mergePayCodeCatalog(data.company?.payCodeCatalog);
+        setCatalogLabels([
+          ...catalog.income.map((c) => ({ code: c.code, label: c.label, kind: c.kind })),
+          ...catalog.deduction
+            .filter((c) => !c.system)
+            .map((c) => ({ code: c.code, label: c.label, kind: c.kind })),
+          ...catalog.benefit.map((c) => ({ code: c.code, label: c.label, kind: c.kind })),
+        ]);
+      })
+      .catch(() => setCatalogLabels([]));
   }, []);
 
   useEffect(() => {
@@ -157,7 +185,7 @@ export function EmployeeWizardClient({ resumeId }: { resumeId?: string }) {
     return flat;
   }
 
-  function setField(key: string, value: string | boolean | number) {
+  function setField(key: string, value: string | boolean | number | string[]) {
     setForm((prev) => ({ ...prev, [key]: value }));
   }
 
@@ -190,6 +218,13 @@ export function EmployeeWizardClient({ resumeId }: { resumeId?: string }) {
           employmentType: form.employmentType ? String(form.employmentType) : "FULL_TIME",
           hireDate: form.hireDate ? new Date(String(form.hireDate)).toISOString() : null,
           payrollActive: form.payrollActive !== false,
+          payGroupId: form.payGroupId ? String(form.payGroupId) : null,
+        };
+      case "items":
+        return {
+          selectedPayCodes: Array.isArray(form.selectedPayCodes)
+            ? form.selectedPayCodes.map(String)
+            : [],
         };
       case "compensation":
         return {
@@ -465,6 +500,21 @@ export function EmployeeWizardClient({ resumeId }: { resumeId?: string }) {
                 ))}
               </select>
             </label>
+            <label>
+              {t("payGroup")}
+              <select
+                value={String(form.payGroupId ?? "")}
+                onChange={(e) => setField("payGroupId", e.target.value)}
+              >
+                <option value="">{t("payGroupNone")}</option>
+                {payGroups.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.name}
+                  </option>
+                ))}
+              </select>
+              <span className="field-hint">{t("payGroupHint")}</span>
+            </label>
           </div>
         ) : null}
 
@@ -641,6 +691,45 @@ export function EmployeeWizardClient({ resumeId }: { resumeId?: string }) {
               />
             </label>
           </>
+        ) : null}
+
+        {currentStep === "items" ? (
+          <div className="stack">
+            <p className="muted">{t("itemsHelp")}</p>
+            {catalogLabels.length === 0 ? (
+              <p className="muted">{t("itemsEmpty")}</p>
+            ) : (
+              <div className="payroll-add-grid">
+                {catalogLabels.map((item) => {
+                  const selected = Array.isArray(form.selectedPayCodes)
+                    ? form.selectedPayCodes.includes(item.code)
+                    : false;
+                  return (
+                    <label key={item.code} className="payroll-add-tile" data-selected={selected}>
+                      <input
+                        type="checkbox"
+                        checked={selected}
+                        onChange={(e) => {
+                          const prev = Array.isArray(form.selectedPayCodes)
+                            ? [...form.selectedPayCodes]
+                            : [];
+                          const next = e.target.checked
+                            ? [...prev, item.code]
+                            : prev.filter((c) => c !== item.code);
+                          setForm((f) => ({ ...f, selectedPayCodes: next }));
+                        }}
+                      />
+                      <span className="payroll-add-check" aria-hidden />
+                      <span className="payroll-add-copy">
+                        <strong>{item.label}</strong>
+                        <span className="muted">{item.kind}</span>
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         ) : null}
 
         {currentStep === "review" ? (

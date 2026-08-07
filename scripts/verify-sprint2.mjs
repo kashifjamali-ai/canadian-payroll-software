@@ -624,6 +624,92 @@ async function main() {
   });
   result.response.ok ? pass("employee-wizard-per-mile") : fail("employee-wizard-per-mile", JSON.stringify(result.data));
 
+  // --- Pay groups must filter wizard employees (Sprint 2 fix #1) ---
+  result = await api(`/api/employees/${salaryId}/finalize`, { method: "POST", body: "{}" });
+  result.response.ok
+    ? pass("employee-finalize-salary-for-pay-groups")
+    : fail("employee-finalize-salary-for-pay-groups", JSON.stringify(result.data));
+
+  result = await api("/api/pay-groups", {
+    method: "POST",
+    body: JSON.stringify({ name: `Monthly ${stamp}`, frequency: "MONTHLY" }),
+  });
+  const monthlyGroupId = result.data.payGroup?.id;
+  result.response.ok && monthlyGroupId
+    ? pass("pay-group-create-monthly")
+    : fail("pay-group-create-monthly", JSON.stringify(result.data));
+
+  result = await api("/api/pay-groups", {
+    method: "POST",
+    body: JSON.stringify({ name: `Biweekly ${stamp}`, frequency: "BIWEEKLY" }),
+  });
+  const biweeklyGroupId = result.data.payGroup?.id;
+  result.response.ok && biweeklyGroupId
+    ? pass("pay-group-create-biweekly")
+    : fail("pay-group-create-biweekly", JSON.stringify(result.data));
+
+  result = await api(`/api/employees/${salaryId}`, {
+    method: "PATCH",
+    body: JSON.stringify({ payGroupId: monthlyGroupId }),
+  });
+  result.response.ok && result.data.employee?.payGroupId === monthlyGroupId
+    ? pass("employee-assign-monthly-pay-group")
+    : fail("employee-assign-monthly-pay-group", JSON.stringify(result.data));
+
+  result = await api(`/api/employees/${draftId}`, {
+    method: "PATCH",
+    body: JSON.stringify({ payGroupId: biweeklyGroupId }),
+  });
+  result.response.ok && result.data.employee?.payGroupId === biweeklyGroupId
+    ? pass("employee-assign-biweekly-pay-group")
+    : fail("employee-assign-biweekly-pay-group", JSON.stringify(result.data));
+
+  result = await api("/api/payroll/wizard");
+  const wizardGroups = result.data.payGroups || [];
+  const hasMonthly = wizardGroups.some((g) => g.id === monthlyGroupId);
+  const hasBiweekly = wizardGroups.some((g) => g.id === biweeklyGroupId);
+  const looksLikeBareFrequencies =
+    wizardGroups.length > 0 &&
+    wizardGroups.every((g) =>
+      ["WEEKLY", "BIWEEKLY", "SEMIMONTHLY", "MONTHLY"].includes(String(g.name || "").toUpperCase()),
+    );
+  result.response.ok && hasMonthly && hasBiweekly && !looksLikeBareFrequencies
+    ? pass("wizard-lists-company-pay-groups")
+    : fail("wizard-lists-company-pay-groups", JSON.stringify(wizardGroups));
+
+  result = await api("/api/payroll/wizard", {
+    method: "PATCH",
+    body: JSON.stringify({ saveOnly: true, step: 1, payGroupId: monthlyGroupId }),
+  });
+  const monthlyEmployees = (result.data.employees || []).map((e) => e.id);
+  result.response.ok &&
+  monthlyEmployees.includes(salaryId) &&
+  !monthlyEmployees.includes(draftId) &&
+  result.data.wizard?.payGroupId === monthlyGroupId
+    ? pass("wizard-filter-monthly-employees")
+    : fail("wizard-filter-monthly-employees", JSON.stringify({
+        employees: result.data.employees,
+        wizard: result.data.wizard,
+      }));
+
+  result = await api("/api/payroll/wizard", {
+    method: "PATCH",
+    body: JSON.stringify({ saveOnly: true, step: 1, payGroupId: biweeklyGroupId }),
+  });
+  const biweeklyEmployees = (result.data.employees || []).map((e) => e.id);
+  const disjoint =
+    monthlyEmployees.every((id) => !biweeklyEmployees.includes(id)) &&
+    biweeklyEmployees.every((id) => !monthlyEmployees.includes(id));
+  result.response.ok &&
+  biweeklyEmployees.includes(draftId) &&
+  !biweeklyEmployees.includes(salaryId) &&
+  disjoint
+    ? pass("wizard-filter-biweekly-employees-disjoint")
+    : fail("wizard-filter-biweekly-employees-disjoint", JSON.stringify({
+        monthlyEmployees,
+        biweeklyEmployees,
+      }));
+
   // CRA validation rejects bad BN
   result = await api("/api/companies/current", {
     method: "PATCH",
