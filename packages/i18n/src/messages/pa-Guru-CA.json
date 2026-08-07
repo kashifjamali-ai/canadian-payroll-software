@@ -324,7 +324,9 @@
     "noMembers": "No active members yet.",
     "memberName": "Name",
     "inviteAccess": "Invite a teammate or accountant",
-    "inviteAccessNote": "Same invite form for team members and accountants — choose the role that fits."
+    "inviteAccessNote": "Same invite form for team members and accountants — choose the role that fits.",
+    "payCodeTax": "Tax applicable",
+    "payCodeTaxShort": "Tax"
   },
   "wizard": {
     "basics": "ਮੂਲ ਜਾਣਕਾਰੀ",
@@ -1338,7 +1340,18 @@
     "requestChangesPlaceholder": "What needs to change before approval?",
     "requestChangesDefault": "Please review and update this payroll.",
     "requestChangesFailed": "Unable to request changes.",
-    "changeRequestBanner": "Changes requested: {note}"
+    "changeRequestBanner": "Changes requested: {note}",
+    "periodEditHelp": "Dates are filled from the pay group. Change them for this run if you need to (for example, a holiday shift or off-cycle pay).",
+    "periodStart": "Period start",
+    "periodEnd": "Period end",
+    "periodEndBeforeStart": "End date must be after the start date.",
+    "periodPayBeforeEndWarn": "Payment date is before the period end. Some employers pay in advance — continue only if that is intentional.",
+    "attentionSummary": "{count, plural, one {# employee needs information before this payroll can be approved.} other {# employees need information before this payroll can be approved.}}",
+    "attentionReview": "Review",
+    "attentionHide": "Hide details",
+    "attentionIssue": "Issue",
+    "attentionFix": "Fix",
+    "attentionFixLink": "Open employee"
   },
   "common": {
     "close": "Close",

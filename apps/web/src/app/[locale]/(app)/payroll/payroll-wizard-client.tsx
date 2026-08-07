@@ -327,12 +327,34 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
   const [finished, setFinished] = useState(false);
   const [excluded, setExcluded] = useState<Set<string>>(new Set());
   const [changeNote, setChangeNote] = useState("");
+  const [periodDraft, setPeriodDraft] = useState({
+    startDate: "",
+    endDate: "",
+    payDate: "",
+  });
+  const [periodWarning, setPeriodWarning] = useState<string | null>(null);
+  const [attentionOpen, setAttentionOpen] = useState(false);
+
+  function toInputDate(iso: string) {
+    return iso.slice(0, 10);
+  }
+
+  function toApiDate(date: string) {
+    return new Date(`${date}T12:00:00.000Z`).toISOString();
+  }
 
   const applyPayload = useCallback((data: WizardPayload) => {
     setPayload(data);
     setPayGroupId(data.wizard.payGroupId ?? null);
     setSelected(new Set(data.wizard.selectedEmployeeIds || []));
     setExcluded(new Set(data.wizard.excludedEmployeeIds || []));
+    if (data.payRun?.payPeriod) {
+      setPeriodDraft({
+        startDate: data.payRun.payPeriod.startDate.slice(0, 10),
+        endDate: data.payRun.payPeriod.endDate.slice(0, 10),
+        payDate: data.payRun.payPeriod.payDate.slice(0, 10),
+      });
+    }
     if (data.wizard.changeRequestNote) setChangeNote(data.wizard.changeRequestNote);
     const rows = (data.items || []).map((row) => {
       const normalized: PayItem = {
@@ -797,6 +819,59 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
     });
   }
 
+  async function savePeriodDates() {
+    if (!payload || locked || busy) return;
+    const startDate = periodDraft.startDate || toInputDate(payload.payRun.payPeriod.startDate);
+    const endDate = periodDraft.endDate || toInputDate(payload.payRun.payPeriod.endDate);
+    const payDate = periodDraft.payDate || toInputDate(payload.payRun.payPeriod.payDate);
+    if (!startDate || !endDate || !payDate) return;
+    if (endDate <= startDate) {
+      setPeriodWarning(t("periodEndBeforeStart"));
+      return;
+    }
+    const advanceWarn = payDate < endDate ? t("periodPayBeforeEndWarn") : null;
+    setPeriodWarning(advanceWarn);
+    setBusy(true);
+    setMessage(null);
+    const res = await apiFetch("/api/payroll/period", {
+      method: "PATCH",
+      body: JSON.stringify({
+        startDate: toApiDate(startDate),
+        endDate: toApiDate(endDate),
+        payDate: toApiDate(payDate),
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    setBusy(false);
+    if (!res.ok) {
+      setMessage(data.error || t("saveFailed"));
+      return;
+    }
+    if (data.payRun) {
+      setPayload((prev) =>
+        prev
+          ? {
+              ...prev,
+              payRun: {
+                ...prev.payRun,
+                ...data.payRun,
+                payPeriod: data.payRun.payPeriod,
+              },
+            }
+          : prev,
+      );
+      setPeriodDraft({
+        startDate: data.payRun.payPeriod.startDate.slice(0, 10),
+        endDate: data.payRun.payPeriod.endDate.slice(0, 10),
+        payDate: data.payRun.payPeriod.payDate.slice(0, 10),
+      });
+    }
+    if (Array.isArray(data.warnings) && data.warnings.length && !advanceWarn) {
+      setPeriodWarning(t("periodPayBeforeEndWarn"));
+    }
+    setSavedAt(new Date().toISOString());
+  }
+
   if (loading || !payload) {
     return <p className="muted">{t("loading")}</p>;
   }
@@ -807,6 +882,25 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
       (code) => w.code.includes(code),
     ),
   );
+  const attentionByEmployee = new Map<
+    string,
+    { employeeId: string; employeeName: string; issues: string[] }
+  >();
+  for (const w of warnings) {
+    const key = w.employeeId || `other-${w.code}`;
+    const existing = attentionByEmployee.get(key);
+    const issue = warningText(w);
+    if (existing) {
+      if (!existing.issues.includes(issue)) existing.issues.push(issue);
+    } else {
+      attentionByEmployee.set(key, {
+        employeeId: w.employeeId || "",
+        employeeName: w.employeeName || t("colEmployee"),
+        issues: [issue],
+      });
+    }
+  }
+  const attentionRows = Array.from(attentionByEmployee.values());
 
   return (
     <section className="stack payroll-wizard">
@@ -940,17 +1034,51 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
                   })}
                 </div>
                 {payGroupId ? (
-                  <div className="payroll-meta-grid">
-                    <div>
-                      <span className="muted">{t("payPeriod")}</span>
-                      <strong>
-                        {formatDate(period.startDate, locale)} – {formatDate(period.endDate, locale)}
-                      </strong>
+                  <div className="stack">
+                    <p className="muted">{t("periodEditHelp")}</p>
+                    <div className="form-grid form-grid-compact">
+                      <label>
+                        {t("periodStart")}
+                        <input
+                          type="date"
+                          value={periodDraft.startDate || toInputDate(period.startDate)}
+                          disabled={locked || busy}
+                          onChange={(e) =>
+                            setPeriodDraft((prev) => ({ ...prev, startDate: e.target.value }))
+                          }
+                          onBlur={() => void savePeriodDates()}
+                        />
+                      </label>
+                      <label>
+                        {t("periodEnd")}
+                        <input
+                          type="date"
+                          value={periodDraft.endDate || toInputDate(period.endDate)}
+                          disabled={locked || busy}
+                          onChange={(e) =>
+                            setPeriodDraft((prev) => ({ ...prev, endDate: e.target.value }))
+                          }
+                          onBlur={() => void savePeriodDates()}
+                        />
+                      </label>
+                      <label>
+                        {t("paymentDate")}
+                        <input
+                          type="date"
+                          value={periodDraft.payDate || toInputDate(period.payDate)}
+                          disabled={locked || busy}
+                          onChange={(e) =>
+                            setPeriodDraft((prev) => ({ ...prev, payDate: e.target.value }))
+                          }
+                          onBlur={() => void savePeriodDates()}
+                        />
+                      </label>
                     </div>
-                    <div>
-                      <span className="muted">{t("paymentDate")}</span>
-                      <strong>{formatDate(period.payDate, locale)}</strong>
-                    </div>
+                    {periodWarning ? (
+                      <p className="banner-warn" role="status">
+                        {periodWarning}
+                      </p>
+                    ) : null}
                   </div>
                 ) : null}
               </>
@@ -1303,30 +1431,75 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
                   </tbody>
                 </table>
               </div>
-              <aside className="card stack payroll-review-pane">
+              <aside className="stack payroll-review-pane">
                 <h3>{t("warningsTitle")}</h3>
-                {warnings.length > 0 ? (
-                  <ul className="issue-list">
-                    {warnings.map((w, idx) => (
-                      <li key={`${w.code}-${w.employeeId || idx}`}>
-                        {warningText(w)}
-                        {w.employeeId ? (
-                          <>
-                            {" "}
-                            <button
-                              type="button"
-                              className="button-link"
-                              onClick={() => setDetailsId(w.employeeId!)}
-                            >
-                              {t("viewDetails")}
-                            </button>
-                          </>
-                        ) : null}
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
+                {attentionRows.length === 0 ? (
                   <p className="muted">{t("noWarnings")}</p>
+                ) : (
+                  <div className="stack">
+                    <p>
+                      {t("attentionSummary", { count: attentionRows.length })}
+                    </p>
+                    <div className="inline-actions">
+                      <button
+                        type="button"
+                        className="button-secondary button-compact"
+                        onClick={() => setAttentionOpen((open) => !open)}
+                        aria-expanded={attentionOpen}
+                      >
+                        {attentionOpen ? t("attentionHide") : t("attentionReview")}
+                      </button>
+                    </div>
+                    {attentionOpen ? (
+                      <div className="table-wrap">
+                        <table className="data-table data-table-compact">
+                          <thead>
+                            <tr>
+                              <th>{t("colEmployee")}</th>
+                              <th>{t("attentionIssue")}</th>
+                              <th>{t("attentionFix")}</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {attentionRows.map((row) => (
+                              <tr key={row.employeeId || row.employeeName}>
+                                <td>{row.employeeName}</td>
+                                <td>{row.issues.join("; ")}</td>
+                                <td>
+                                  <div className="inline-actions">
+                                    {row.employeeId ? (
+                                      <>
+                                        <Link
+                                          href={`/employees/${row.employeeId}`}
+                                          className="button-link"
+                                        >
+                                          {t("attentionFixLink")}
+                                        </Link>
+                                        <button
+                                          type="button"
+                                          className="button-link"
+                                          disabled={locked || busy || excluded.has(row.employeeId)}
+                                          onClick={() => {
+                                            const next = new Set(excluded);
+                                            next.add(row.employeeId);
+                                            void persistExclusions(next);
+                                          }}
+                                        >
+                                          {t("excludeEmployee")}
+                                        </button>
+                                      </>
+                                    ) : (
+                                      <span className="muted">—</span>
+                                    )}
+                                  </div>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    ) : null}
+                  </div>
                 )}
                 <p className="field-hint">{t("excludeHint")}</p>
               </aside>

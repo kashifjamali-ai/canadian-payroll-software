@@ -324,7 +324,9 @@
     "noMembers": "No active members yet.",
     "memberName": "Name",
     "inviteAccess": "Invite a teammate or accountant",
-    "inviteAccessNote": "Same invite form for team members and accountants — choose the role that fits."
+    "inviteAccessNote": "Same invite form for team members and accountants — choose the role that fits.",
+    "payCodeTax": "适用所得税",
+    "payCodeTaxShort": "税"
   },
   "wizard": {
     "basics": "基本信息",
@@ -1338,7 +1340,18 @@
     "requestChangesPlaceholder": "What needs to change before approval?",
     "requestChangesDefault": "Please review and update this payroll.",
     "requestChangesFailed": "Unable to request changes.",
-    "changeRequestBanner": "Changes requested: {note}"
+    "changeRequestBanner": "Changes requested: {note}",
+    "periodEditHelp": "日期已按薪资组自动填入。如需（例如假日调整或非周期发薪），可为本期修改。",
+    "periodStart": "周期开始",
+    "periodEnd": "周期结束",
+    "periodEndBeforeStart": "结束日期必须晚于开始日期。",
+    "periodPayBeforeEndWarn": "支付日期早于周期结束日。部分雇主会提前支付——仅在有意时继续。",
+    "attentionSummary": "{count, plural, one {有 # 名员工需要补充信息后才能批准此工资单。} other {有 # 名员工需要补充信息后才能批准此工资单。}}",
+    "attentionReview": "查看",
+    "attentionHide": "隐藏详情",
+    "attentionIssue": "问题",
+    "attentionFix": "处理",
+    "attentionFixLink": "打开员工"
   },
   "common": {
     "close": "Close",

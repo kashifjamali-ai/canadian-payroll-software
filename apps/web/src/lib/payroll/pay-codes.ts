@@ -16,21 +16,54 @@ export type PayCodeDef = {
   cppApplicable?: boolean;
   /** Whether this earning/benefit is subject to EI (guidance for engine). */
   eiApplicable?: boolean;
+  /** Whether subject to federal/provincial income tax (guidance for engine). */
+  taxApplicable?: boolean;
 };
 
-function income(code: string, label: string, cpp = true, ei = true): PayCodeDef {
-  return { code, label, kind: "INCOME", system: true, cppApplicable: cpp, eiApplicable: ei };
+function income(
+  code: string,
+  label: string,
+  cpp = true,
+  ei = true,
+  tax = true,
+): PayCodeDef {
+  return {
+    code,
+    label,
+    kind: "INCOME",
+    system: true,
+    cppApplicable: cpp,
+    eiApplicable: ei,
+    taxApplicable: tax,
+  };
 }
 
 function deduction(code: string, label: string): PayCodeDef {
-  return { code, label, kind: "DEDUCTION", system: true, cppApplicable: false, eiApplicable: false };
+  return {
+    code,
+    label,
+    kind: "DEDUCTION",
+    system: true,
+    cppApplicable: false,
+    eiApplicable: false,
+    taxApplicable: false,
+  };
 }
 
-function benefit(code: string, label: string, cpp = true, ei = false): PayCodeDef {
-  return { code, label, kind: "BENEFIT", system: true, cppApplicable: cpp, eiApplicable: ei };
+function benefit(code: string, label: string, cpp = true, ei = false, tax = false): PayCodeDef {
+  return {
+    code,
+    label,
+    kind: "BENEFIT",
+    system: true,
+    cppApplicable: cpp,
+    eiApplicable: ei,
+    taxApplicable: tax,
+  };
 }
 
 export const DEFAULT_INCOME_TYPES: PayCodeDef[] = [
+  // CRA: regular earnings, salary, hourly, bonus, commission, OT, holiday, retro are taxable.
   income("REGULAR", "Regular"),
   income("SALARY", "Salary"),
   income("HOURLY", "Hourly"),
@@ -40,8 +73,10 @@ export const DEFAULT_INCOME_TYPES: PayCodeDef[] = [
   income("OVERTIME", "Overtime"),
   income("HOLIDAY", "Holiday Pay"),
   income("RETRO", "Retro Pay"),
+  // Taxable allowances by default; employers can turn off for non-taxable types.
   income("ALLOWANCE", "Allowance"),
-  income("EXPENSE", "Expense Reimbursement", false, false),
+  // Expense reimbursements are typically non-taxable when properly accounted.
+  income("EXPENSE", "Expense Reimbursement", false, false, false),
   income("OTHER_INCOME", "Other"),
 ];
 
@@ -92,6 +127,10 @@ function normalizeCode(def: PayCodeDef, fallback: PayCodeDef): PayCodeDef {
     ...def,
     cppApplicable: def.cppApplicable ?? fallback.cppApplicable ?? def.kind !== "DEDUCTION",
     eiApplicable: def.eiApplicable ?? fallback.eiApplicable ?? def.kind === "INCOME",
+    taxApplicable:
+      def.taxApplicable ??
+      fallback.taxApplicable ??
+      (def.kind === "INCOME" && def.code !== "EXPENSE"),
   };
 }
 
@@ -124,6 +163,7 @@ export type PayLineItem = {
   note?: string;
   cppApplicable?: boolean;
   eiApplicable?: boolean;
+  taxApplicable?: boolean;
 };
 
 export function sumLines(lines: PayLineItem[] | undefined, kind?: PayCodeKind) {

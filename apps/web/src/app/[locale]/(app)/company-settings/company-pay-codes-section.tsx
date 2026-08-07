@@ -47,6 +47,7 @@ export function CompanyPayCodesSection({
   const [newKind, setNewKind] = useState<PayCodeKind>("INCOME");
   const [newCpp, setNewCpp] = useState(true);
   const [newEi, setNewEi] = useState(true);
+  const [newTax, setNewTax] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showArchived, setShowArchived] = useState(false);
@@ -80,12 +81,14 @@ export function CompanyPayCodesSection({
           archived: false,
           cppApplicable: newKind !== "DEDUCTION" ? newCpp : false,
           eiApplicable: newKind === "INCOME" ? newEi : false,
+          taxApplicable: newKind === "INCOME" ? newTax : false,
         },
       ],
     }));
     setNewLabel("");
     setNewCpp(true);
     setNewEi(true);
+    setNewTax(true);
   }
 
   async function saveCatalog(event: FormEvent) {
@@ -125,6 +128,7 @@ export function CompanyPayCodesSection({
                       <th>{t("payCodeLabel")}</th>
                       {showStatutory ? <th>{t("payCodeCpp")}</th> : null}
                       {showStatutory ? <th>{t("payCodeEi")}</th> : null}
+                      {showStatutory ? <th>{t("payCodeTax")}</th> : null}
                       <th>{t("payCodeStatus")}</th>
                       <th />
                     </tr>
@@ -175,6 +179,23 @@ export function CompanyPayCodesSection({
                                 aria-label={t("payCodeEi")}
                               />
                               {t("payCodeEiShort")}
+                            </label>
+                          </td>
+                        ) : null}
+                        {showStatutory ? (
+                          <td>
+                            <label className="checkbox-inline">
+                              <input
+                                type="checkbox"
+                                checked={row.taxApplicable !== false}
+                                onChange={(e) =>
+                                  updateCode(catalogKey, row.code, {
+                                    taxApplicable: e.target.checked,
+                                  })
+                                }
+                                aria-label={t("payCodeTax")}
+                              />
+                              {t("payCodeTaxShort")}
                             </label>
                           </td>
                         ) : null}
@@ -248,6 +269,7 @@ export function CompanyPayCodesSection({
                   setNewKind(kind);
                   setNewCpp(kind !== "DEDUCTION");
                   setNewEi(kind === "INCOME");
+                  setNewTax(kind === "INCOME");
                 }}
               >
                 <option value="INCOME">{t("payCodesIncome")}</option>
@@ -273,6 +295,14 @@ export function CompanyPayCodesSection({
                   onChange={(e) => setNewEi(e.target.checked)}
                 />
                 {t("payCodeEi")}
+              </label>
+              <label className="checkbox-inline">
+                <input
+                  type="checkbox"
+                  checked={newTax}
+                  onChange={(e) => setNewTax(e.target.checked)}
+                />
+                {t("payCodeTax")}
               </label>
             </div>
           ) : null}
