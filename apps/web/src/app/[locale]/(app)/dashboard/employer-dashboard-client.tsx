@@ -29,11 +29,6 @@ type DashboardData = {
     totalNet?: number | null;
     paidAt?: string | null;
   }[];
-  recentEmployeeChanges: {
-    id: string;
-    summary: string;
-    createdAt: string;
-  }[];
 };
 
 function nextPayrollAction(domainStatus: string | null, locked: boolean) {
