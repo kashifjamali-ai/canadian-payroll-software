@@ -3,7 +3,9 @@ import {
   EmployeeStatus,
   NotificationKind,
   PayPeriodStatus,
+  PayRunKind,
   PayRunStatus,
+  Prisma,
   type PayRun,
   type PayPeriod,
 } from "@prisma/client";
@@ -42,13 +44,26 @@ export function customerStepFromStatus(status: PayRunStatus): CustomerWorkflowSt
  * REVIEW → FINALIZED is the approve+lock path (no fake PAID).
  */
 export function canTransition(from: PayRunStatus, to: PayRunStatus): boolean {
-  if (isImmutablePayRunStatus(from) && to !== PayRunStatus.VOID) {
+  if (
+    isImmutablePayRunStatus(from) &&
+    to !== PayRunStatus.VOID &&
+    to !== PayRunStatus.REVERSED
+  ) {
     return false;
   }
+  // Completed/approved runs may be voided; the linked reversal is stored as REVERSED.
   if (to === PayRunStatus.VOID) {
-    return from !== PayRunStatus.VOID;
+    return (
+      from === PayRunStatus.FINALIZED ||
+      from === PayRunStatus.PAID ||
+      from === PayRunStatus.APPROVED ||
+      from === PayRunStatus.PROCESSING
+    );
   }
-  if (from === PayRunStatus.VOID) return false;
+  if (to === PayRunStatus.REVERSED) {
+    return false; // only created as a new linked run, never via transition
+  }
+  if (from === PayRunStatus.VOID || from === PayRunStatus.REVERSED) return false;
   if (from === PayRunStatus.REVIEW && to === PayRunStatus.FINALIZED) return true;
   if (from === PayRunStatus.REVIEW && to === PayRunStatus.HOURS_ENTRY) return true;
   const order: PayRunStatus[] = [
@@ -60,6 +75,22 @@ export function canTransition(from: PayRunStatus, to: PayRunStatus): boolean {
   const fromIdx = order.indexOf(from);
   const toIdx = order.indexOf(to);
   return fromIdx >= 0 && toIdx >= 0 && toIdx === fromIdx + 1;
+}
+
+function negateNumber(value: unknown): number {
+  const n = value == null ? 0 : Number(value);
+  return Number.isFinite(n) ? -n : 0;
+}
+
+function negateLineItems(raw: unknown): Prisma.InputJsonValue | typeof Prisma.JsonNull {
+  if (!Array.isArray(raw)) return Prisma.JsonNull;
+  return raw.map((line) => {
+    if (!line || typeof line !== "object") return line;
+    const entry = { ...(line as Record<string, unknown>) };
+    if (typeof entry.amount === "number") entry.amount = -entry.amount;
+    else if (entry.amount != null) entry.amount = negateNumber(entry.amount);
+    return entry;
+  }) as Prisma.InputJsonValue;
 }
 
 export { isEditablePayRunStatus, isImmutablePayRunStatus };
@@ -409,6 +440,180 @@ export async function reopenPayRunToDraft(payRunId: string, companyId: string) {
   });
 }
 
+/**
+ * Delete an open (pre-approval) pay run. Approved/completed runs cannot be deleted —
+ * use voidAndReversePayRun instead.
+ */
+export async function deleteOpenPayRun(payRunId: string, companyId: string) {
+  const payRun = await prisma.payRun.findFirst({
+    where: { id: payRunId, companyId },
+    include: { payPeriod: true },
+  });
+  if (!payRun) return { ok: false as const, error: "Payroll not found." };
+  const domain = toDomainPayRunStatus(payRun.status).status;
+  if (domain === "APPROVED" || domain === "COMPLETED" || domain === "VOIDED" || domain === "REVERSED") {
+    return {
+      ok: false as const,
+      error: "Approved payrolls cannot be deleted. Void and reverse them instead.",
+    };
+  }
+
+  await prisma.payRun.delete({ where: { id: payRunId } });
+
+  // If the period has no remaining runs, remove the empty open period so the next
+  // payroll can start cleanly.
+  const remaining = await prisma.payRun.count({ where: { payPeriodId: payRun.payPeriodId } });
+  if (remaining === 0 && payRun.payPeriod.status === PayPeriodStatus.OPEN) {
+    await prisma.payPeriod.delete({ where: { id: payRun.payPeriodId } }).catch(() => null);
+  }
+
+  return { ok: true as const };
+}
+
+/**
+ * Void a completed payroll and create a linked reversal with opposite amounts.
+ * Preserves the original record for audit; never hard-deletes approved runs.
+ */
+export async function voidAndReversePayRun(
+  payRunId: string,
+  companyId: string,
+  options: { reason: string; actorUserId: string },
+) {
+  const reason = options.reason.trim();
+  if (reason.length < 3) {
+    return { ok: false as const, error: "Enter a short reason before voiding this payroll." };
+  }
+  if (reason.length > 2000) {
+    return { ok: false as const, error: "Reason is too long." };
+  }
+
+  const original = await prisma.payRun.findFirst({
+    where: { id: payRunId, companyId },
+    include: {
+      items: true,
+      payPeriod: true,
+      reversedByPayRun: { select: { id: true, payrollNumber: true } },
+    },
+  });
+  if (!original) return { ok: false as const, error: "Payroll not found." };
+
+  const domain = toDomainPayRunStatus(original.status).status;
+  if (domain === "VOIDED" || domain === "REVERSED") {
+    return { ok: false as const, error: "This payroll is already voided or is a reversal." };
+  }
+  if (domain !== "COMPLETED" && domain !== "APPROVED") {
+    return {
+      ok: false as const,
+      error: "Only approved payrolls can be voided. Delete the draft instead.",
+    };
+  }
+  if (original.reversedByPayRun || original.reversesPayRunId) {
+    return { ok: false as const, error: "This payroll already has a linked reversal." };
+  }
+  if (!canTransition(original.status, PayRunStatus.VOID)) {
+    return { ok: false as const, error: "This payroll cannot be voided." };
+  }
+
+  const now = new Date();
+  const taxYear = original.taxYear ?? original.payPeriod.payDate.getFullYear();
+  const reversalNumber = await allocatePayrollNumber(companyId, taxYear);
+
+  const result = await prisma.$transaction(async (tx) => {
+    const voided = await tx.payRun.update({
+      where: { id: original.id },
+      data: {
+        status: PayRunStatus.VOID,
+        voidReason: reason,
+        voidedAt: now,
+        voidedByUserId: options.actorUserId,
+        version: { increment: 1 },
+      },
+      include: { payPeriod: true },
+    });
+
+    const reversal = await tx.payRun.create({
+      data: {
+        companyId,
+        payPeriodId: original.payPeriodId,
+        payrollNumber: reversalNumber,
+        status: PayRunStatus.REVERSED,
+        kind: PayRunKind.REVERSAL,
+        taxYear,
+        employeeCount: original.employeeCount,
+        totalGross: original.totalGross != null ? negateNumber(original.totalGross) : null,
+        totalNet: original.totalNet != null ? negateNumber(original.totalNet) : null,
+        approvedAt: now,
+        completedAt: now,
+        approvedByUserId: options.actorUserId,
+        voidReason: reason,
+        voidedAt: now,
+        voidedByUserId: options.actorUserId,
+        reversesPayRunId: original.id,
+        wizardStep: 5,
+        snapshotJson: original.snapshotJson ?? undefined,
+      },
+      include: { payPeriod: true },
+    });
+
+    if (original.items.length) {
+      await tx.payrollItem.createMany({
+        data: original.items.map((item) => ({
+          payRunId: reversal.id,
+          employeeId: item.employeeId,
+          payType: item.payType,
+          hourlyRate: item.hourlyRate,
+          salaryAmount: item.salaryAmount,
+          pieceRate: item.pieceRate,
+          pieceUnits: negateNumber(item.pieceUnits),
+          miles: negateNumber(item.miles),
+          regularHours: negateNumber(item.regularHours),
+          salaryPeriodAmount:
+            item.salaryPeriodAmount != null ? negateNumber(item.salaryPeriodAmount) : null,
+          expenseReimbursement: negateNumber(item.expenseReimbursement),
+          otherIncome: negateNumber(item.otherIncome),
+          deductionAmount: negateNumber(item.deductionAmount),
+          benefitAmount: negateNumber(item.benefitAmount),
+          lineItems: Array.isArray(item.lineItems)
+            ? negateLineItems(item.lineItems)
+            : undefined,
+          overtimeHours: negateNumber(item.overtimeHours),
+          vacationHours: negateNumber(item.vacationHours),
+          statHolidayHours: negateNumber(item.statHolidayHours),
+          sickHours: negateNumber(item.sickHours),
+          bonusAmount: negateNumber(item.bonusAmount),
+          commissionAmount: negateNumber(item.commissionAmount),
+          vacationPayout: negateNumber(item.vacationPayout),
+          grossPreview: item.grossPreview != null ? negateNumber(item.grossPreview) : null,
+          netPreview: item.netPreview != null ? negateNumber(item.netPreview) : null,
+        })),
+      });
+    }
+
+    await tx.payrollHistory.createMany({
+      data: [
+        {
+          payRunId: original.id,
+          action: "payroll.voided",
+          summary: `Payroll ${original.payrollNumber || original.id} voided. Reason: ${reason}. Reversal: ${reversalNumber}.`,
+        },
+        {
+          payRunId: reversal.id,
+          action: "payroll.reversed",
+          summary: `Reversal ${reversalNumber} created for ${original.payrollNumber || original.id}. Reason: ${reason}.`,
+        },
+      ],
+    });
+
+    return { voided, reversal };
+  });
+
+  return {
+    ok: true as const,
+    original: result.voided,
+    reversal: result.reversal,
+  };
+}
+
 export async function validatePeriodOverlap(
   companyId: string,
   payPeriodId: string,
@@ -433,10 +638,29 @@ export function serializePayRunContext(
     version?: number;
     wizardStep?: number;
     wizardState?: unknown;
+    voidReason?: string | null;
+    voidedAt?: Date | null;
+    reversesPayRunId?: string | null;
+    reversesPayRun?: { id: string; payrollNumber: string | null } | null;
+    reversedByPayRun?: { id: string; payrollNumber: string | null } | null;
   },
 ) {
   const domain = toDomainPayRunStatus(payRun.status);
   const wizard = parseWizardState(payRun.wizardState);
+  const linkedOriginal = payRun.reversesPayRun
+    ? {
+        id: payRun.reversesPayRun.id,
+        payrollNumber: payRun.reversesPayRun.payrollNumber ?? null,
+      }
+    : payRun.reversesPayRunId
+      ? { id: payRun.reversesPayRunId, payrollNumber: null }
+      : null;
+  const linkedReversal = payRun.reversedByPayRun
+    ? {
+        id: payRun.reversedByPayRun.id,
+        payrollNumber: payRun.reversedByPayRun.payrollNumber ?? null,
+      }
+    : null;
   return {
     id: payRun.id,
     payrollNumber: payRun.payrollNumber ?? null,
@@ -458,6 +682,11 @@ export function serializePayRunContext(
       "completedAt" in payRun && payRun.completedAt
         ? (payRun.completedAt as Date).toISOString()
         : null,
+    voidReason: payRun.voidReason ?? null,
+    voidedAt: payRun.voidedAt ? payRun.voidedAt.toISOString() : null,
+    reversesPayRunId: payRun.reversesPayRunId ?? null,
+    linkedOriginal,
+    linkedReversal,
     employeeCount: payRun.employeeCount,
     totalGross: payRun.totalGross ? Number(payRun.totalGross) : null,
     /** Net pay is not available until the statutory engine exists. */

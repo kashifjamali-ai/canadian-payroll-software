@@ -509,6 +509,7 @@ enum PayRunKind {
   VACATION_PAYOUT
   RETROACTIVE
   BONUS
+  REVERSAL
 }
 
 enum NotificationKind {
@@ -535,6 +536,7 @@ enum PayRunStatus {
   FINALIZED
   PAID
   VOID
+  REVERSED
 }
 
 model Employee {
@@ -772,6 +774,12 @@ model PayRun {
   approvedByUserId   String?
   /// Immutable approval-time snapshot (JSON). Never mutated after completion.
   snapshotJson       Json?
+  /// Why this completed run was voided/reversed (required for void action).
+  voidReason         String?
+  voidedAt           DateTime?
+  voidedByUserId     String?
+  /// On a reversal run: the completed run this entry reverses.
+  reversesPayRunId   String?      @unique
   createdAt          DateTime     @default(now())
   updatedAt          DateTime     @updatedAt
   paidAt             DateTime?
@@ -781,6 +789,8 @@ model PayRun {
   statements         PayStatement[]
   history            PayrollHistory[]
   adjustments        PayrollAdjustment[]
+  reversesPayRun     PayRun?      @relation("PayRunReversal", fields: [reversesPayRunId], references: [id], onDelete: Restrict)
+  reversedByPayRun   PayRun?      @relation("PayRunReversal")
 
   @@unique([companyId, payrollNumber])
   @@index([companyId, status])
