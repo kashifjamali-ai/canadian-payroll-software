@@ -29,6 +29,17 @@ type AuditLogEntry = {
   createdAt: string;
 };
 
+type FieldHistoryEntry = {
+  id: string;
+  fieldName: string;
+  fieldLabel: string;
+  oldValue: string | null;
+  newValue: string | null;
+  actorName: string | null;
+  createdAt: string;
+  summary: string;
+};
+
 type EmployeeDetail = {
   id: string;
   employeeNumber: string;
@@ -92,6 +103,7 @@ const TABS = [
   "documents",
   "notes",
   "payrollHistory",
+  "history",
   "auditLog",
 ] as const;
 
@@ -136,6 +148,8 @@ export function EmployeeDetailClient({
   const [payrollHistoryLoading, setPayrollHistoryLoading] = useState(false);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
   const [auditLoading, setAuditLoading] = useState(false);
+  const [fieldHistory, setFieldHistory] = useState<FieldHistoryEntry[]>([]);
+  const [fieldHistoryLoading, setFieldHistoryLoading] = useState(false);
 
   const load = useCallback(() => {
     fetch(`/api/employees/${employeeId}`)
@@ -178,6 +192,15 @@ export function EmployeeDetailClient({
       })
       .finally(() => setAuditLoading(false));
   }, [tab, employeeId]);
+
+  useEffect(() => {
+    if (tab !== "history") return;
+    setFieldHistoryLoading(true);
+    fetch(`/api/employees/${employeeId}/field-history?locale=${encodeURIComponent(locale)}`)
+      .then((r) => r.json())
+      .then((data) => setFieldHistory(data.changes || []))
+      .finally(() => setFieldHistoryLoading(false));
+  }, [tab, employeeId, locale]);
 
   async function save(patch: Record<string, unknown>) {
     setSaving(true);
@@ -955,6 +978,34 @@ export function EmployeeDetailClient({
             </ul>
           )}
           <p className="muted">{t("enginePending")}</p>
+        </section>
+      )}
+
+      {tab === "history" && (
+        <section className="card stack">
+          <h2>{t("tabs.history")}</h2>
+          <p className="muted">{t("historyHelp")}</p>
+          {fieldHistoryLoading ? (
+            <p className="muted">{t("loading")}</p>
+          ) : fieldHistory.length === 0 ? (
+            <p className="muted">{t("noFieldHistory")}</p>
+          ) : (
+            <ul className="timeline">
+              {fieldHistory.map((change) => (
+                <li key={change.id} className="timeline-item">
+                  <span className="timeline-dot" aria-hidden />
+                  <div>
+                    <strong>{change.summary}</strong>
+                    <p className="timeline-meta muted">
+                      {change.fieldLabel}
+                      {" · "}
+                      {formatDate(change.createdAt, locale)}
+                    </p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
       )}
 

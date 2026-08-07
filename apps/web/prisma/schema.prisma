@@ -123,6 +123,7 @@ model Company {
   payPeriods          PayPeriod[]
   payRuns             PayRun[]
   craFilings          CraFiling[]
+  employeeFieldChanges EmployeeFieldChange[]
 
   @@index([organizationId])
   @@index([clientStatus])
@@ -205,6 +206,7 @@ model User {
   notifications      Notification[]
   activityEvents     ActivityEvent[]      @relation("ActivityActor")
   notesAuthored      ClientNote[]
+  employeeFieldChanges EmployeeFieldChange[] @relation("EmployeeFieldChangeActor")
 }
 
 model PendingEmailChange {
@@ -616,11 +618,31 @@ model Employee {
   vacationBalances         VacationBalance[]
   ytdTotals                YearToDateTotal[]
   sensitiveAccessLogs      SensitiveFieldAccessLog[]
+  fieldChanges             EmployeeFieldChange[]
 
   @@unique([companyId, employeeNumber])
   @@index([companyId, status])
   @@index([companyId, isDraft])
   @@index([payGroupId])
+}
+
+/// Field-level change history for compensation, tax, banking, vacation, and status.
+model EmployeeFieldChange {
+  id          String   @id @default(cuid())
+  companyId   String
+  employeeId  String
+  fieldName   String
+  oldValue    String?
+  newValue    String?
+  actorUserId String?
+  createdAt   DateTime @default(now())
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employee    Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  actor       User?    @relation("EmployeeFieldChangeActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([employeeId, createdAt])
+  @@index([companyId, createdAt])
+  @@index([employeeId, fieldName, createdAt])
 }
 
 model EmployeeEarningComponent {

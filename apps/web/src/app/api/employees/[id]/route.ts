@@ -7,6 +7,10 @@ import { recordActivity } from "@/lib/activity";
 import { requestMeta } from "@/lib/auth/session";
 import { encryptBankAccount, maskAccount } from "@/lib/canada/banking";
 import { maskSin } from "@/lib/canada/sin";
+import {
+  recordEmployeeFieldChanges,
+  snapshotFromEmployee,
+} from "@/lib/employees/field-history";
 import { serializeEmployeeDetail } from "@/lib/employees/serialize";
 import { prisma } from "@/lib/prisma";
 
@@ -90,7 +94,7 @@ export async function PATCH(request: Request, context: RouteContext) {
 
   const existing = await prisma.employee.findFirst({
     where: { id, companyId: ctx!.activeCompany.id },
-    include: { banking: true },
+    include: { banking: true, taxProfile: true },
   });
   if (!existing) return jsonError("Employee not found.", 404);
 
@@ -101,6 +105,7 @@ export async function PATCH(request: Request, context: RouteContext) {
   const data = parsed.data;
   const companyId = ctx!.activeCompany.id;
   const previousStatus = existing.status;
+  const beforeSnapshot = snapshotFromEmployee(existing);
 
   if (data.payGroupId) {
     const owned = await prisma.payGroup.findFirst({
@@ -201,6 +206,14 @@ export async function PATCH(request: Request, context: RouteContext) {
       documents: { orderBy: { uploadedAt: "desc" } },
       notes: { orderBy: { createdAt: "desc" } },
     },
+  });
+
+  await recordEmployeeFieldChanges({
+    companyId,
+    employeeId: id,
+    actorUserId: ctx!.user.id,
+    before: beforeSnapshot,
+    after: snapshotFromEmployee(updated!),
   });
 
   await recordActivity({

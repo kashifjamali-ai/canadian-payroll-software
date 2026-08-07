@@ -642,7 +642,8 @@
       "notes": "备注",
       "payrollHistory": "工资历史",
       "auditLog": "审计日志",
-      "status": "状态"
+      "status": "状态",
+      "history": "历史"
     },
     "revealSin": "显示 SIN",
     "revealBank": "显示账户",
@@ -656,7 +657,9 @@
     "noteAdded": "备注已添加。",
     "noPayrollHistory": "此员工尚无工资历史。",
     "noAudit": "此员工尚无审计事件。",
-    "enginePending": "工资引擎启用后可用"
+    "enginePending": "工资引擎启用后可用",
+    "historyHelp": "此员工薪酬、税务、银行、休假和状态字段的变更记录。",
+    "noFieldHistory": "尚无字段变更记录。保存后将从现在起开始记录。"
   },
   "payrollWorkflow": {
     "title": "工资",

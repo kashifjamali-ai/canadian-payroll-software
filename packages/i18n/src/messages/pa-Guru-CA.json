@@ -642,7 +642,8 @@
       "notes": "ਨੋਟਸ",
       "payrollHistory": "ਪੇਰੋਲ ਇਤਿਹਾਸ",
       "auditLog": "ਆਡਿਟ ਲਾਗ",
-      "status": "ਸਥਿਤੀ"
+      "status": "ਸਥਿਤੀ",
+      "history": "History"
     },
     "revealSin": "SIN ਦਿਖਾਓ",
     "revealBank": "ਖਾਤਾ ਦਿਖਾਓ",
@@ -656,7 +657,9 @@
     "noteAdded": "ਨੋਟ ਜੋੜਿਆ ਗਿਆ।",
     "noPayrollHistory": "ਇਸ ਕਰਮਚਾਰੀ ਲਈ ਅਜੇ ਕੋਈ ਪੇਰੋਲ ਇਤਿਹਾਸ ਨਹੀਂ।",
     "noAudit": "ਇਸ ਕਰਮਚਾਰੀ ਲਈ ਅਜੇ ਕੋਈ ਆਡਿਟ ਘਟਨਾ ਨਹੀਂ।",
-    "enginePending": "ਪੇਰੋਲ ਇੰਜਣ ਤੋਂ ਬਾਅਦ ਉਪਲਬਧ"
+    "enginePending": "ਪੇਰੋਲ ਇੰਜਣ ਤੋਂ ਬਾਅਦ ਉਪਲਬਧ",
+    "historyHelp": "Field-level changes to pay, tax, banking, vacation, and status for this employee.",
+    "noFieldHistory": "No field changes recorded yet. Changes will be logged going forward."
   },
   "payrollWorkflow": {
     "title": "ਪੇਰੋਲ",

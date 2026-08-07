@@ -4,6 +4,10 @@ import { jsonError, jsonOk } from "@/lib/api";
 import { getApiTenant } from "@/lib/api-tenant";
 import { recordActivity } from "@/lib/activity";
 import { requestMeta } from "@/lib/auth/session";
+import {
+  loadEmployeeHistorySnapshot,
+  recordEmployeeFieldChanges,
+} from "@/lib/employees/field-history";
 import { serializeEmployeeWizardResume } from "@/lib/employees/serialize";
 import { applyWizardStep, WIZARD_STEPS, type WizardStepName } from "@/lib/employees/wizard";
 import { prisma } from "@/lib/prisma";
@@ -33,6 +37,7 @@ export async function PATCH(request: Request, context: RouteContext) {
   const parsed = patchSchema.safeParse(body);
   if (!parsed.success) return jsonError("Invalid wizard data.");
 
+  const beforeSnapshot = await loadEmployeeHistorySnapshot(id);
   const result = await applyWizardStep(
     id,
     parsed.data.step as WizardStepName,
@@ -51,6 +56,16 @@ export async function PATCH(request: Request, context: RouteContext) {
       notes: { orderBy: { createdAt: "desc" } },
     },
   });
+
+  if (beforeSnapshot && updated) {
+    await recordEmployeeFieldChanges({
+      companyId: ctx!.activeCompany.id,
+      employeeId: id,
+      actorUserId: ctx!.user.id,
+      before: beforeSnapshot,
+      after: await loadEmployeeHistorySnapshot(id).then((s) => s || beforeSnapshot),
+    });
+  }
 
   await recordActivity({
     summary: `Employee wizard step saved: ${parsed.data.step}`,

@@ -649,7 +649,8 @@
       "notes": "Notes",
       "payrollHistory": "Payroll history",
       "auditLog": "Audit log",
-      "status": "Status"
+      "status": "Status",
+      "history": "History"
     },
     "revealSin": "Reveal SIN",
     "revealBank": "Reveal account",
@@ -663,7 +664,9 @@
     "noteAdded": "Note added.",
     "noPayrollHistory": "No payroll history for this employee yet.",
     "noAudit": "No audit events for this employee yet.",
-    "enginePending": "Available after payroll engine"
+    "enginePending": "Available after payroll engine",
+    "historyHelp": "Field-level changes to pay, tax, banking, vacation, and status for this employee.",
+    "noFieldHistory": "No field changes recorded yet. Changes will be logged going forward."
   },
   "payrollWorkflow": {
     "title": "Payroll",
