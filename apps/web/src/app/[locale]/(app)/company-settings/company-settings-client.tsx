@@ -1,15 +1,14 @@
 "use client";
 
-import { CompanyRole } from "@prisma/client";
 import { useTranslations } from "next-intl";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Link } from "@/i18n/navigation";
 import { apiFetch } from "@/lib/auth/fetch";
 import { PROVINCES } from "@/lib/provinces";
+import { auditActionLabel } from "@/lib/audit-labels";
 import {
-  ACCOUNTANT_ACCESS_ROLE_OPTIONS,
-  COMPANY_INVITE_ROLE_OPTIONS,
+  UNIFIED_COMPANY_INVITE_OPTIONS,
   friendlyCompanyRole,
 } from "@/lib/rbac/friendly-roles";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -65,6 +64,7 @@ type AuditLog = {
   action: string;
   entityType: string | null;
   createdAt: string;
+  metadata?: { step?: number | null } | null;
 };
 
 type SettingsTab =
@@ -75,7 +75,6 @@ type SettingsTab =
   | "payGroups"
   | "payrollConfig"
   | "usersAccess"
-  | "accountantAccess"
   | "documents"
   | "auditLog";
 
@@ -87,7 +86,6 @@ const TAB_IDS: SettingsTab[] = [
   "payGroups",
   "payrollConfig",
   "usersAccess",
-  "accountantAccess",
   "documents",
   "auditLog",
 ];
@@ -102,6 +100,7 @@ type CompanyMember = {
 
 const TAB_ALIASES: Record<string, SettingsTab> = {
   general: "profile",
+  accountantAccess: "usersAccess",
 };
 
 function resolveTab(value: string | null): SettingsTab {
@@ -135,7 +134,9 @@ export function CompanySettingsClient({
   const [company, setCompany] = useState<CompanyData>({});
   const [invitations, setInvitations] = useState<Invitation[]>([]);
   const [inviteEmail, setInviteEmail] = useState("");
-  const [inviteRole, setInviteRole] = useState<CompanyRole>(CompanyRole.PAYROLL_PREPARER);
+  const [inviteOptionId, setInviteOptionId] = useState<string>(
+    UNIFIED_COMPANY_INVITE_OPTIONS[1]?.id ?? "PAYROLL_PREPARER",
+  );
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -274,11 +275,11 @@ export function CompanySettingsClient({
     setMessage(t("saved"));
   }
 
-  async function sendInvite(
-    event: FormEvent,
-    roles: readonly { readonly value: CompanyRole; readonly key: string }[],
-    purpose: "EMPLOYER_USER" | "ACCOUNTANT_ACCESS",
-  ) {
+  const selectedInviteOption =
+    UNIFIED_COMPANY_INVITE_OPTIONS.find((opt) => opt.id === inviteOptionId) ||
+    UNIFIED_COMPANY_INVITE_OPTIONS[0]!;
+
+  async function sendInvite(event: FormEvent) {
     event.preventDefault();
     setError(null);
     setMessage(null);
@@ -287,8 +288,8 @@ export function CompanySettingsClient({
       body: JSON.stringify({
         email: inviteEmail,
         target: "COMPANY",
-        companyRole: inviteRole,
-        purpose,
+        companyRole: selectedInviteOption.value,
+        purpose: selectedInviteOption.purpose,
       }),
     });
     const data = await response.json();
@@ -297,22 +298,13 @@ export function CompanySettingsClient({
       return;
     }
     setInviteEmail("");
-    setInviteRole(roles[0]?.value ?? CompanyRole.PAYROLL_PREPARER);
+    setInviteOptionId(UNIFIED_COMPANY_INVITE_OPTIONS[1]?.id ?? "PAYROLL_PREPARER");
     setMessage(t("inviteSent"));
     loadInvitations();
   }
 
-  function invitationsForTab(purpose: "EMPLOYER_USER" | "ACCOUNTANT_ACCESS") {
-    return invitations.filter((inv) => {
-      if (inv.target !== "COMPANY" || inv.status !== "PENDING") return false;
-      if (inv.purpose === purpose) return true;
-      if (!inv.purpose) {
-        return purpose === "EMPLOYER_USER"
-          ? inv.companyRole === "COMPANY_ADMIN" || !inv.companyRole
-          : inv.companyRole !== "COMPANY_ADMIN";
-      }
-      return false;
-    });
+  function pendingCompanyInvites() {
+    return invitations.filter((inv) => inv.target === "COMPANY" && inv.status === "PENDING");
   }
 
   async function resend(id: string) {
@@ -325,11 +317,8 @@ export function CompanySettingsClient({
     loadInvitations();
   }
 
-  function renderInvitationsTable(
-    purpose: "EMPLOYER_USER" | "ACCOUNTANT_ACCESS",
-    revokeLabel?: string,
-  ) {
-    const rows = invitationsForTab(purpose);
+  function renderInvitationsTable() {
+    const rows = pendingCompanyInvites();
     if (rows.length === 0) {
       return <p className="muted">{t("noPendingInvites")}</p>;
     }
@@ -348,7 +337,11 @@ export function CompanySettingsClient({
             {rows.map((inv) => (
               <tr key={inv.id}>
                 <td>{inv.email}</td>
-                <td>{friendlyCompanyRole(inv.companyRole)}</td>
+                <td>
+                  {inv.purpose === "ACCOUNTANT_ACCESS"
+                    ? roleLabel("accountantBookkeeper")
+                    : friendlyCompanyRole(inv.companyRole)}
+                </td>
                 <td>
                   <StatusBadge label={t("inviteStatus")} tone="warn" />
                 </td>
@@ -357,7 +350,7 @@ export function CompanySettingsClient({
                     {t("resendInvite")}
                   </button>
                   <button type="button" className="button-link" onClick={() => void revoke(inv.id)}>
-                    {revokeLabel || t("revokeInvite")}
+                    {inv.purpose === "ACCOUNTANT_ACCESS" ? t("removeAccess") : t("revokeInvite")}
                   </button>
                 </td>
               </tr>
@@ -365,47 +358,6 @@ export function CompanySettingsClient({
           </tbody>
         </table>
       </div>
-    );
-  }
-
-  function renderInviteForm(
-    roles: readonly { readonly value: CompanyRole; readonly key: string }[],
-    purpose: "EMPLOYER_USER" | "ACCOUNTANT_ACCESS",
-  ) {
-    return (
-      <form
-        className="permissions-invite-form"
-        onSubmit={(e) => {
-          void sendInvite(e, roles, purpose);
-        }}
-      >
-        <label>
-          {t("inviteEmail")}
-          <input
-            type="email"
-            value={inviteEmail}
-            onChange={(e) => setInviteEmail(e.target.value)}
-            required
-            placeholder="name@company.com"
-          />
-        </label>
-        <label>
-          {t("yourRole")}
-          <select
-            value={inviteRole}
-            onChange={(e) => setInviteRole(e.target.value as CompanyRole)}
-          >
-            {roles.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {roleLabel(opt.key)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button type="submit" className="button-primary">
-          {t("sendInvite")}
-        </button>
-      </form>
     );
   }
 
@@ -668,55 +620,69 @@ export function CompanySettingsClient({
             <h3>{t("inviteAccess")}</h3>
             <p className="muted">{t("inviteAccessNote")}</p>
             <div className="permissions-role-grid">
-              {COMPANY_INVITE_ROLE_OPTIONS.map((opt) => (
+              {UNIFIED_COMPANY_INVITE_OPTIONS.map((opt) => (
                 <button
-                  key={opt.value}
+                  key={opt.id}
                   type="button"
                   className="permissions-role-tile"
-                  data-selected={inviteRole === opt.value}
-                  onClick={() => setInviteRole(opt.value)}
+                  data-selected={inviteOptionId === opt.id}
+                  onClick={() => setInviteOptionId(opt.id)}
                 >
                   <strong>{roleLabel(opt.key)}</strong>
                   <span className="muted">{t(`roleHelp.${opt.key}`)}</span>
                 </button>
               ))}
             </div>
-            {renderInviteForm(COMPANY_INVITE_ROLE_OPTIONS, "EMPLOYER_USER")}
+            <form className="permissions-invite-form" onSubmit={(e) => void sendInvite(e)}>
+              <label>
+                {t("inviteEmail")}
+                <input
+                  type="email"
+                  value={inviteEmail}
+                  onChange={(e) => setInviteEmail(e.target.value)}
+                  required
+                  placeholder="name@company.com"
+                />
+              </label>
+              <label>
+                {t("yourRole")}
+                <select
+                  value={inviteOptionId}
+                  onChange={(e) => setInviteOptionId(e.target.value)}
+                >
+                  {UNIFIED_COMPANY_INVITE_OPTIONS.map((opt) => (
+                    <option key={opt.id} value={opt.id}>
+                      {roleLabel(opt.key)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button type="submit" className="button-primary">
+                {t("sendInvite")}
+              </button>
+            </form>
+            {selectedInviteOption.purpose === "ACCOUNTANT_ACCESS" ? (
+              <div className="permissions-checklist">
+                <h3>{t("accountantPermissions")}</h3>
+                <p className="muted">{t("accountantPermissionsNote")}</p>
+                {ACCOUNTANT_PERMISSIONS.map((perm) => (
+                  <label key={perm.key} className="checkbox-row">
+                    <input type="checkbox" checked={perm.working} disabled readOnly />
+                    <span>
+                      {t(`accountantPerm.${perm.key}`)}
+                      {!perm.working ? (
+                        <>
+                          {" "}
+                          <StatusBadge label={tCommon("comingSprint3")} tone="neutral" />
+                        </>
+                      ) : null}
+                    </span>
+                  </label>
+                ))}
+              </div>
+            ) : null}
             <h3>{t("pendingInvites")}</h3>
-            {renderInvitationsTable("EMPLOYER_USER")}
-          </section>
-        </div>
-      ) : null}
-
-      {tab === "accountantAccess" ? (
-        <div className="settings-compact stack">
-          <section className="card stack settings-compact-card">
-            <h2>{t("tabs.accountantAccess")}</h2>
-            <p className="muted">{t("accountantAccessNote")}</p>
-            <p className="muted">{t("accountantActiveNote")}</p>
-            {renderInviteForm(ACCOUNTANT_ACCESS_ROLE_OPTIONS, "ACCOUNTANT_ACCESS")}
-            <div className="permissions-checklist">
-              <h3>{t("accountantPermissions")}</h3>
-              <p className="muted">{t("accountantPermissionsNote")}</p>
-              {ACCOUNTANT_PERMISSIONS.map((perm) => (
-                <label key={perm.key} className="checkbox-row">
-                  <input type="checkbox" checked={perm.working} disabled readOnly />
-                  <span>
-                    {t(`accountantPerm.${perm.key}`)}
-                    {!perm.working ? (
-                      <>
-                        {" "}
-                        <StatusBadge label={tCommon("comingSprint3")} tone="neutral" />
-                      </>
-                    ) : null}
-                  </span>
-                </label>
-              ))}
-            </div>
-          </section>
-          <section className="card stack settings-compact-card">
-            <h3>{t("pendingInvites")}</h3>
-            {renderInvitationsTable("ACCOUNTANT_ACCESS", t("removeAccess"))}
+            {renderInvitationsTable()}
           </section>
         </div>
       ) : null}
@@ -745,9 +711,8 @@ export function CompanySettingsClient({
                 <li key={log.id} className="timeline-item">
                   <span className="timeline-dot" aria-hidden />
                   <div>
-                    <strong>{log.action}</strong>
+                    <strong>{auditActionLabel(log.action, log.metadata)}</strong>
                     <p className="timeline-meta muted">
-                      {log.entityType ? `${log.entityType} · ` : ""}
                       {new Date(log.createdAt).toLocaleString()}
                     </p>
                   </div>

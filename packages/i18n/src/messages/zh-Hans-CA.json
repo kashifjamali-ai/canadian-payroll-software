@@ -311,7 +311,8 @@
       "companyAdmin": "Full company settings and payroll control.",
       "payrollPreparer": "Enter and prepare payroll runs.",
       "payrollApprover": "Review and approve payroll.",
-      "viewOnly": "View payroll and reports only."
+      "viewOnly": "View payroll and reports only.",
+      "accountantBookkeeper": "外部会计师或簿记员访问工资与公司设置。年末功能将在后续版本提供。"
     },
     "payGroupsHelp": "Group employees by pay frequency. Most companies need only one group.",
     "payGroupsEmpty": "No pay groups yet. Add one to assign employees during onboarding.",
@@ -1118,8 +1119,8 @@
   "language": {
     "label": "语言",
     "enCA": "English",
-    "paGuruCA": "Punjabi",
-    "zhHansCA": "简体中文"
+    "paGuruCA": "旁遮普语（测试版）",
+    "zhHansCA": "简体中文（测试版）"
   },
   "roles": {
     "accountantAdmin": "Accountant Administrator",
@@ -1129,7 +1130,8 @@
     "companyAdmin": "Company Administrator",
     "payrollPreparer": "Payroll Preparer",
     "payrollApprover": "Payroll Approver",
-    "viewOnly": "View Only"
+    "viewOnly": "View Only",
+    "accountantBookkeeper": "会计师 / 簿记员"
   },
   "accountantUsers": {
     "title": "Accountant Users",

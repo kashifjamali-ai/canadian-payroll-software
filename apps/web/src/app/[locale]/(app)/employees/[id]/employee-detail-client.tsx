@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { Link } from "@/i18n/navigation";
 import { apiFetch } from "@/lib/auth/fetch";
+import { auditActionLabel } from "@/lib/audit-labels";
 import { PROVINCES } from "@/lib/provinces";
 
 type EmployeeNote = {
@@ -1022,7 +1023,7 @@ export function EmployeeDetailClient({
                 <li key={log.id} className="timeline-item">
                   <span className="timeline-dot" aria-hidden />
                   <div>
-                    <strong>{log.action}</strong>
+                    <strong>{auditActionLabel(log.action)}</strong>
                     <p className="timeline-meta muted">{formatDate(log.createdAt, locale)}</p>
                   </div>
                 </li>

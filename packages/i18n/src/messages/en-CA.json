@@ -318,7 +318,8 @@
       "companyAdmin": "Full company settings and payroll control.",
       "payrollPreparer": "Enter and prepare payroll runs.",
       "payrollApprover": "Review and approve payroll.",
-      "viewOnly": "View payroll and reports only."
+      "viewOnly": "View payroll and reports only.",
+      "accountantBookkeeper": "External accountant or bookkeeper access to payroll and company settings. Year-end tools come later."
     },
     "payGroupsHelp": "Group employees by pay frequency. Most companies need only one group.",
     "payGroupsEmpty": "No pay groups yet. Add one to assign employees during onboarding.",
@@ -1125,8 +1126,8 @@
   "language": {
     "label": "Language",
     "enCA": "English",
-    "paGuruCA": "Punjabi",
-    "zhHansCA": "简体中文"
+    "paGuruCA": "Punjabi (Beta)",
+    "zhHansCA": "简体中文 (Beta)"
   },
   "roles": {
     "accountantAdmin": "Accountant Administrator",
@@ -1136,7 +1137,8 @@
     "companyAdmin": "Company Administrator",
     "payrollPreparer": "Payroll Preparer",
     "payrollApprover": "Payroll Approver",
-    "viewOnly": "View Only"
+    "viewOnly": "View Only",
+    "accountantBookkeeper": "Accountant / bookkeeper"
   },
   "accountantUsers": {
     "title": "Accountant Users",

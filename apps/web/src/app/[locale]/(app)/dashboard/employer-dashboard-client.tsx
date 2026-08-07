@@ -3,9 +3,9 @@
 import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 import { Link } from "@/i18n/navigation";
-import { ActivityTimeline } from "@/components/activity-timeline";
 import { PageHeader } from "@/components/shell/page-header";
 import { StatusBadge, toneForPayRunStatus } from "@/components/shell/status-badge";
+import { apiFetch } from "@/lib/auth/fetch";
 
 type DashboardData = {
   employeeCount: number;
@@ -13,6 +13,8 @@ type DashboardData = {
   payrollsThisYear: number;
   totalPayrollThisMonth: number;
   craRemittanceDue: string | null;
+  autoRunEnabled?: boolean;
+  autoRunDaysBefore?: number;
   outstandingTasks: { id: string; label: string; href: string }[];
   pendingInvitationCount: number;
   payrollStatus: string | null;
@@ -65,6 +67,7 @@ export function EmployerDashboardClient({ locale }: { locale: string }) {
   const tWorkflow = useTranslations("payrollWorkflow");
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [autoBusy, setAutoBusy] = useState(false);
 
   useEffect(() => {
     fetch("/api/dashboard")
@@ -72,6 +75,18 @@ export function EmployerDashboardClient({ locale }: { locale: string }) {
       .then((json) => setData(json))
       .finally(() => setLoading(false));
   }, []);
+
+  async function toggleAutoRun(enabled: boolean) {
+    setAutoBusy(true);
+    const res = await apiFetch("/api/companies/current", {
+      method: "PATCH",
+      body: JSON.stringify({ payrollFoundation: { autoRunEnabled: enabled } }),
+    });
+    setAutoBusy(false);
+    if (res.ok) {
+      setData((prev) => (prev ? { ...prev, autoRunEnabled: enabled } : prev));
+    }
+  }
 
   const domainStatus = data?.payrollDomainStatus ?? null;
   const statusLabel = domainStatus ? t(`status.${domainStatus}` as "status.DRAFT") : t("statusNone");
@@ -99,7 +114,24 @@ export function EmployerDashboardClient({ locale }: { locale: string }) {
           <Link href={action.href} className="button-primary">
             {tWorkflow(action.labelKey)}
           </Link>
+          <label className="settings-switch dashboard-autorun">
+            <span className="muted">{t("autopilot")}</span>
+            <span className="settings-switch-label" data-on={Boolean(data?.autoRunEnabled)}>
+              {data?.autoRunEnabled ? t("autopilotOn") : ""}
+            </span>
+            <input
+              type="checkbox"
+              role="switch"
+              checked={Boolean(data?.autoRunEnabled)}
+              disabled={loading || autoBusy}
+              onChange={(e) => void toggleAutoRun(e.target.checked)}
+            />
+            <span className="settings-switch-track" aria-hidden />
+          </label>
         </div>
+        <p className="muted field-hint">
+          {t("autopilotHint", { count: data?.autoRunDaysBefore ?? 2 })}
+        </p>
       </section>
 
       <section className="card stack">
@@ -149,10 +181,21 @@ export function EmployerDashboardClient({ locale }: { locale: string }) {
           <Link href="/payroll" className="button-secondary">
             {t("runPayroll")}
           </Link>
-          <Link href="/company-settings" className="button-link">
-            {tNav("settings")}
-          </Link>
         </div>
+        <details className="dashboard-advanced">
+          <summary>{t("advancedSettings")}</summary>
+          <div className="inline-actions" style={{ marginTop: "0.65rem" }}>
+            <Link href="/company-settings" className="button-link">
+              {tNav("settings")}
+            </Link>
+            <Link href="/company-settings?tab=payrollSettings" className="button-link">
+              {t("payrollSettingsLink")}
+            </Link>
+            <Link href="/reports" className="button-link">
+              {tNav("reports")}
+            </Link>
+          </div>
+        </details>
       </section>
 
       <section className="card stack">
@@ -179,29 +222,6 @@ export function EmployerDashboardClient({ locale }: { locale: string }) {
         )}
       </section>
 
-      <section className="card stack">
-        <h2>{t("recentEmployeeChanges")}</h2>
-        {loading || !data?.recentEmployeeChanges?.length ? (
-          <p className="muted">{t("noEmployeeChanges")}</p>
-        ) : (
-          <ul className="timeline">
-            {data.recentEmployeeChanges.map((event) => (
-              <li key={event.id} className="timeline-item">
-                <span className="timeline-dot" aria-hidden />
-                <div>
-                  <strong>{event.summary}</strong>
-                  <p className="timeline-meta muted">{formatDate(event.createdAt, locale)}</p>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      <section className="card stack">
-        <h2>{t("recentActivity")}</h2>
-        <ActivityTimeline limit={8} />
-      </section>
     </div>
   );
 }

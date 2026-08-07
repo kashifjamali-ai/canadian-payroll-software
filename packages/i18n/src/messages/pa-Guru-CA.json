@@ -311,7 +311,8 @@
       "companyAdmin": "Full company settings and payroll control.",
       "payrollPreparer": "Enter and prepare payroll runs.",
       "payrollApprover": "Review and approve payroll.",
-      "viewOnly": "View payroll and reports only."
+      "viewOnly": "View payroll and reports only.",
+      "accountantBookkeeper": "External accountant or bookkeeper access to payroll and company settings. Year-end tools come later."
     },
     "payGroupsHelp": "Group employees by pay frequency. Most companies need only one group.",
     "payGroupsEmpty": "No pay groups yet. Add one to assign employees during onboarding.",
@@ -1118,8 +1119,8 @@
   "language": {
     "label": "ਭਾਸ਼ਾ",
     "enCA": "English",
-    "paGuruCA": "ਪੰਜਾਬੀ",
-    "zhHansCA": "简体中文"
+    "paGuruCA": "Punjabi (Beta)",
+    "zhHansCA": "简体中文 (Beta)"
   },
   "roles": {
     "accountantAdmin": "ਲੇਖਾਕਾਰ ਪ੍ਰਸ਼ਾਸਕ",
@@ -1129,7 +1130,8 @@
     "companyAdmin": "ਕੰਪਨੀ ਪ੍ਰਸ਼ਾਸਕ",
     "payrollPreparer": "ਪੇਰੋਲ ਤਿਆਰਕਰਤਾ",
     "payrollApprover": "ਪੇਰੋਲ ਮਨਜ਼ੂਰਕਰਤਾ",
-    "viewOnly": "ਸਿਰਫ਼ ਵੇਖਣ ਯੋਗ"
+    "viewOnly": "ਸਿਰਫ਼ ਵੇਖਣ ਯੋਗ",
+    "accountantBookkeeper": "Accountant / bookkeeper"
   },
   "accountantUsers": {
     "title": "ਲੇਖਾਕਾਰ ਉਪਭੋਗਤਾ",

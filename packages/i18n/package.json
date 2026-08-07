@@ -10,7 +10,9 @@
     "./messages/*": "./src/messages/*"
   },
   "scripts": {
-    "check": "node ./scripts/check-missing-keys.mjs"
+    "check": "node ./scripts/check-missing-keys.mjs && node ./scripts/check-untranslated.mjs",
+    "check:keys": "node ./scripts/check-missing-keys.mjs",
+    "check:untranslated": "node ./scripts/check-untranslated.mjs"
   },
   "engines": {
     "node": ">=20"

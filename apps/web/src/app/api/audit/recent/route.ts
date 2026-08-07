@@ -42,6 +42,8 @@ export async function GET() {
       createdAt: true,
       actorUserId: true,
       companyId: true,
+      reason: true,
+      metadata: true,
     },
   });
 
