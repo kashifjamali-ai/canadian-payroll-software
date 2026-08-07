@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Link, useRouter } from "@/i18n/navigation";
 import { PageHeader } from "@/components/shell/page-header";
@@ -97,6 +97,7 @@ type ColumnDef = {
   id: string;
   group: "income" | "deduction";
   labelKey: string;
+  hintKey: string;
   /** Scalar field on PayItem, if any */
   field?: keyof PayItem;
   /** Deduction / extra income stored as a line item */
@@ -106,17 +107,57 @@ type ColumnDef = {
 };
 
 const ADDABLE_COLUMNS: ColumnDef[] = [
-  { id: "overtimeHours", group: "income", labelKey: "extraOvertime", field: "overtimeHours", isHours: true },
-  { id: "vacationHours", group: "income", labelKey: "extraVacation", field: "vacationHours", isHours: true },
-  { id: "statHolidayHours", group: "income", labelKey: "extraStatHoliday", field: "statHolidayHours", isHours: true },
-  { id: "bonusAmount", group: "income", labelKey: "extraBonus", field: "bonusAmount" },
-  { id: "commissionAmount", group: "income", labelKey: "extraCommission", field: "commissionAmount" },
-  { id: "otherIncome", group: "income", labelKey: "extraAllowance", field: "otherIncome" },
-  { id: "benefitAmount", group: "income", labelKey: "extraBenefit", field: "benefitAmount" },
+  {
+    id: "overtimeHours",
+    group: "income",
+    labelKey: "extraOvertime",
+    hintKey: "hintOvertime",
+    field: "overtimeHours",
+    isHours: true,
+  },
+  {
+    id: "vacationHours",
+    group: "income",
+    labelKey: "extraVacation",
+    hintKey: "hintVacation",
+    field: "vacationHours",
+    isHours: true,
+  },
+  {
+    id: "statHolidayHours",
+    group: "income",
+    labelKey: "extraStatHoliday",
+    hintKey: "hintStatHoliday",
+    field: "statHolidayHours",
+    isHours: true,
+  },
+  { id: "bonusAmount", group: "income", labelKey: "extraBonus", hintKey: "hintBonus", field: "bonusAmount" },
+  {
+    id: "commissionAmount",
+    group: "income",
+    labelKey: "extraCommission",
+    hintKey: "hintCommission",
+    field: "commissionAmount",
+  },
+  {
+    id: "otherIncome",
+    group: "income",
+    labelKey: "extraAllowance",
+    hintKey: "hintAllowance",
+    field: "otherIncome",
+  },
+  {
+    id: "benefitAmount",
+    group: "income",
+    labelKey: "extraBenefit",
+    hintKey: "hintBenefit",
+    field: "benefitAmount",
+  },
   {
     id: "ded_RRSP",
     group: "deduction",
     labelKey: "dedRrsp",
+    hintKey: "hintRrsp",
     lineCode: "RRSP",
     lineKind: "DEDUCTION",
   },
@@ -124,6 +165,7 @@ const ADDABLE_COLUMNS: ColumnDef[] = [
     id: "ded_UNION",
     group: "deduction",
     labelKey: "dedUnion",
+    hintKey: "hintUnion",
     lineCode: "UNION",
     lineKind: "DEDUCTION",
   },
@@ -131,6 +173,7 @@ const ADDABLE_COLUMNS: ColumnDef[] = [
     id: "ded_ADVANCE",
     group: "deduction",
     labelKey: "dedAdvance",
+    hintKey: "hintAdvance",
     lineCode: "ADVANCE",
     lineKind: "DEDUCTION",
   },
@@ -138,10 +181,18 @@ const ADDABLE_COLUMNS: ColumnDef[] = [
     id: "ded_OTHER",
     group: "deduction",
     labelKey: "dedOther",
+    hintKey: "hintOtherDed",
     lineCode: "OTHER_DED",
     lineKind: "DEDUCTION",
   },
 ];
+
+const FREQ_HINTS: Record<string, string> = {
+  WEEKLY: "hintWeekly",
+  BIWEEKLY: "hintBiweekly",
+  SEMIMONTHLY: "hintSemimonthly",
+  MONTHLY: "hintMonthly",
+};
 
 function money(n: number, locale: string) {
   return new Intl.NumberFormat(locale, { style: "currency", currency: "CAD" }).format(n);
@@ -247,7 +298,6 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const stepParam = Number(searchParams.get("step") || 0);
-  const menuRef = useRef<HTMLDivElement | null>(null);
 
   const [payload, setPayload] = useState<WizardPayload | null>(null);
   const [loading, setLoading] = useState(true);
@@ -306,26 +356,50 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
     load();
   }, [load]);
 
-  useEffect(() => {
-    if (!menuOpen) return;
-    function onDoc(e: MouseEvent) {
-      if (!menuRef.current?.contains(e.target as Node)) setMenuOpen(false);
-    }
-    document.addEventListener("mousedown", onDoc);
-    return () => document.removeEventListener("mousedown", onDoc);
-  }, [menuOpen]);
-
   const step = payload?.wizard.step ?? 1;
   const locked = Boolean(payload?.wizard.locked || finished);
 
   useEffect(() => {
     if (!payload || !stepParam || stepParam < 1 || stepParam > 5) return;
     if (stepParam === step) return;
-    if (stepParam > payload.wizard.maxReachedStep && !locked) return;
+    if (stepParam > payload.wizard.maxReachedStep && !payload.wizard.locked) return;
+
+    // Returning to enter-pay from review should unlock editing.
+    if (
+      stepParam <= 3 &&
+      (payload.payRun.status === "REVIEW" || payload.wizard.locked) &&
+      payload.payRun.status !== "COMPLETED"
+    ) {
+      void (async () => {
+        const res = await apiFetch("/api/payroll/wizard", {
+          method: "POST",
+          body: JSON.stringify({
+            action: "back",
+            step: Math.max(stepParam + 1, 4),
+            payFrequency: frequency,
+            selectedEmployeeIds: Array.from(selected),
+          }),
+        });
+        const data = await res.json().catch(() => null);
+        if (res.ok && data) {
+          applyPayload(data);
+          setPayload((prev) =>
+            prev || data
+              ? {
+                  ...(data as WizardPayload),
+                  wizard: { ...(data as WizardPayload).wizard, step: stepParam },
+                }
+              : prev,
+          );
+        }
+      })();
+      return;
+    }
+
     setPayload((prev) =>
       prev ? { ...prev, wizard: { ...prev.wizard, step: stepParam } } : prev,
     );
-  }, [stepParam, payload, step, locked]);
+  }, [stepParam, payload, step, frequency, selected, applyPayload]);
 
   const activeColumns = useMemo(
     () => ADDABLE_COLUMNS.filter((c) => visibleColumns.has(c.id)),
@@ -664,7 +738,7 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
         <p className="payroll-wizard-progress-label">
           {t("stepOf", { current: step, total: 5 })}
         </p>
-        <ol className="payroll-wizard-stepper" aria-label={t("stepsLabel")}>
+        <ol className="payroll-wizard-stepper payroll-wizard-stepper-line" aria-label={t("stepsLabel")}>
           {PAYROLL_WIZARD_STEPS.map((key, idx) => {
             const n = idx + 1;
             const done = n < step || finished;
@@ -674,7 +748,7 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
                 <span className="payroll-wizard-marker" aria-hidden>
                   {done ? "✓" : n}
                 </span>
-                <span>{t(`steps.${key}`)}</span>
+                <span className="payroll-wizard-step-label">{t(`steps.${key}`)}</span>
               </li>
             );
           })}
@@ -727,33 +801,46 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
           <div className="stack">
             <h2>{t("payGroupTitle")}</h2>
             <p className="muted">{t("payGroupHelp")}</p>
-            <div className="payroll-choice-list" role="radiogroup" aria-label={t("payGroupTitle")}>
-              {PAYROLL_FREQUENCIES.map((opt) => (
-                <label
-                  key={opt.value}
-                  className="payroll-choice"
-                  data-selected={frequency === opt.value}
-                >
-                  <input
-                    type="radio"
-                    name="payFrequency"
-                    value={opt.value}
-                    checked={frequency === opt.value}
-                    disabled={locked || busy}
-                    onChange={() => void onFrequencyChange(opt.value)}
-                  />
-                  <span>{freqLabel(opt.value)}</span>
-                </label>
-              ))}
+            <div className="payroll-choice-grid" role="radiogroup" aria-label={t("payGroupTitle")}>
+              {PAYROLL_FREQUENCIES.map((opt) => {
+                const selectedFreq = frequency === opt.value;
+                return (
+                  <label
+                    key={opt.value}
+                    className="payroll-choice-tile"
+                    data-selected={selectedFreq}
+                  >
+                    <input
+                      type="radio"
+                      name="payFrequency"
+                      value={opt.value}
+                      checked={selectedFreq}
+                      disabled={locked || busy}
+                      onChange={() => void onFrequencyChange(opt.value)}
+                    />
+                    <span className="payroll-choice-radio" aria-hidden />
+                    <span className="payroll-choice-copy">
+                      <strong>{freqLabel(opt.value)}</strong>
+                      <span className="muted">
+                        {t((FREQ_HINTS[opt.value] || "hintBiweekly") as "hintBiweekly")}
+                      </span>
+                    </span>
+                  </label>
+                );
+              })}
             </div>
-            <dl className="review-dl">
-              <dt>{t("payPeriod")}</dt>
-              <dd>
-                {formatDate(period.startDate, locale)} – {formatDate(period.endDate, locale)}
-              </dd>
-              <dt>{t("paymentDate")}</dt>
-              <dd>{formatDate(period.payDate, locale)}</dd>
-            </dl>
+            <div className="payroll-meta-grid">
+              <div>
+                <span className="muted">{t("payPeriod")}</span>
+                <strong>
+                  {formatDate(period.startDate, locale)} – {formatDate(period.endDate, locale)}
+                </strong>
+              </div>
+              <div>
+                <span className="muted">{t("paymentDate")}</span>
+                <strong>{formatDate(period.payDate, locale)}</strong>
+              </div>
+            </div>
           </div>
         ) : null}
 
@@ -818,45 +905,74 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
                   })}
                 </p>
               </div>
-              <div className="payroll-add-menu" ref={menuRef}>
-                <button
-                  type="button"
-                  className="button-secondary payroll-add-trigger"
-                  disabled={locked || items.length === 0}
-                  aria-expanded={menuOpen}
-                  onClick={() => setMenuOpen((v) => !v)}
-                >
-                  {t("addIncomeDeductions")} ▾
-                </button>
-                {menuOpen ? (
-                  <div className="payroll-add-panel" role="menu">
-                    <p className="payroll-add-heading">{t("incomeTypes")}</p>
-                    {ADDABLE_COLUMNS.filter((c) => c.group === "income").map((col) => (
-                      <label key={col.id} className="payroll-add-option">
-                        <input
-                          type="checkbox"
-                          checked={visibleColumns.has(col.id)}
-                          onChange={(e) => toggleColumn(col.id, e.target.checked)}
-                        />
-                        {t(col.labelKey)}
-                      </label>
-                    ))}
-                    <p className="payroll-add-heading">{t("deductionTypes")}</p>
-                    {ADDABLE_COLUMNS.filter((c) => c.group === "deduction").map((col) => (
-                      <label key={col.id} className="payroll-add-option">
-                        <input
-                          type="checkbox"
-                          checked={visibleColumns.has(col.id)}
-                          onChange={(e) => toggleColumn(col.id, e.target.checked)}
-                        />
-                        {t(col.labelKey)}
-                      </label>
-                    ))}
-                    <p className="field-hint">{t("addColumnsHint")}</p>
-                  </div>
-                ) : null}
-              </div>
+              <button
+                type="button"
+                className="button-secondary payroll-add-trigger"
+                disabled={locked}
+                aria-expanded={menuOpen}
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setMenuOpen((v) => !v);
+                }}
+              >
+                {menuOpen ? t("doneExtras") : t("addIncomeDeductions")}
+              </button>
             </div>
+
+            {menuOpen ? (
+              <div
+                className="payroll-add-panel payroll-add-panel-inline"
+                role="region"
+                aria-label={t("addIncomeDeductions")}
+              >
+                <div className="payroll-add-section">
+                  <p className="payroll-add-heading">{t("incomeTypes")}</p>
+                  <div className="payroll-add-grid">
+                    {ADDABLE_COLUMNS.filter((c) => c.group === "income").map((col) => {
+                      const on = visibleColumns.has(col.id);
+                      return (
+                        <label key={col.id} className="payroll-add-tile" data-selected={on}>
+                          <input
+                            type="checkbox"
+                            checked={on}
+                            onChange={(e) => toggleColumn(col.id, e.target.checked)}
+                          />
+                          <span className="payroll-add-check" aria-hidden />
+                          <span className="payroll-add-copy">
+                            <strong>{t(col.labelKey)}</strong>
+                            <span className="muted">{t(col.hintKey as "hintOvertime")}</span>
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+                <div className="payroll-add-section">
+                  <p className="payroll-add-heading">{t("deductionTypes")}</p>
+                  <div className="payroll-add-grid">
+                    {ADDABLE_COLUMNS.filter((c) => c.group === "deduction").map((col) => {
+                      const on = visibleColumns.has(col.id);
+                      return (
+                        <label key={col.id} className="payroll-add-tile" data-selected={on}>
+                          <input
+                            type="checkbox"
+                            checked={on}
+                            onChange={(e) => toggleColumn(col.id, e.target.checked)}
+                          />
+                          <span className="payroll-add-check" aria-hidden />
+                          <span className="payroll-add-copy">
+                            <strong>{t(col.labelKey)}</strong>
+                            <span className="muted">{t(col.hintKey as "hintRrsp")}</span>
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+                <p className="field-hint">{t("addColumnsHint")}</p>
+              </div>
+            ) : null}
 
             {items.length === 0 ? (
               <p className="muted">{t("enterEmpty")}</p>

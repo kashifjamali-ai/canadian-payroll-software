@@ -210,9 +210,17 @@ async function buildWizardPayload(companyId: string) {
         : employees.map((e) => e.id);
 
   const domain = toDomainPayRunStatus(payRun.status);
-  const locked = !isEditablePayRunStatus(payRun.status) || domain.status === "COMPLETED";
-  const maxReached = locked ? 5 : wizardState.maxReachedStep;
-  const step = clampWizardStep(payRun.wizardStep ?? 1, maxReached, locked);
+  const locked =
+    domain.status === "COMPLETED" ||
+    domain.status === "VOIDED" ||
+    domain.status === "REVERSED" ||
+    (!isEditablePayRunStatus(payRun.status) && domain.status !== "REVIEW");
+  // REVIEW can still browse wizard steps; editing reopens via "back".
+  const maxReached =
+    domain.status === "COMPLETED" || domain.status === "VOIDED"
+      ? 5
+      : Math.max(wizardState.maxReachedStep, domain.status === "REVIEW" ? 4 : 1);
+  const step = clampWizardStep(payRun.wizardStep ?? 1, maxReached, domain.status === "COMPLETED");
 
   const totals = items.reduce(
     (acc, item) => {
