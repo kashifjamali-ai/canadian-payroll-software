@@ -17,6 +17,24 @@ export const REMITTANCE_FREQUENCIES = [
   { value: "ANNUAL", labelKey: "remitAnnual" as const },
 ] as const;
 
+export const REMITTER_TYPES = [
+  { value: "REGULAR", labelKey: "remitterRegular" as const, hintKey: "remitterRegularHint" as const },
+  { value: "THRESHOLD_1", labelKey: "remitterThreshold1" as const, hintKey: "remitterThreshold1Hint" as const },
+  { value: "THRESHOLD_2", labelKey: "remitterThreshold2" as const, hintKey: "remitterThreshold2Hint" as const },
+  { value: "QUARTERLY", labelKey: "remitterQuarterly" as const, hintKey: "remitterQuarterlyHint" as const },
+] as const;
+
+export const EI_RATE_CATEGORIES = [
+  { value: "STANDARD", labelKey: "eiRateStandard" as const },
+  { value: "REDUCED", labelKey: "eiRateReduced" as const },
+] as const;
+
+export type RemitterType = (typeof REMITTER_TYPES)[number]["value"];
+
+export function isRemitterType(value: string): value is RemitterType {
+  return REMITTER_TYPES.some((o) => o.value === value);
+}
+
 export const EMPLOYEE_STATUSES = [
   "ACTIVE",
   "ONBOARDING",

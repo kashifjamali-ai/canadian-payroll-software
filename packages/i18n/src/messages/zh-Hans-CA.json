@@ -269,6 +269,48 @@
       "accountantAccess": "会计师访问",
       "documents": "Documents",
       "auditLog": "Audit log"
+    },
+    "onboardingLightSubtitle": "Step-by-step setup so deductions and pay dates are right from day one.",
+    "payrollDefaultsHelp": "Set how often you pay, and how statutory deductions work for this company.",
+    "cppTitle": "Canada Pension Plan (CPP)",
+    "eiTitle": "Employment Insurance (EI)",
+    "cppEiHelp": "Choose which statutory deductions WageHub calculates automatically for this company.",
+    "cppMaster": "Calculate CPP",
+    "cppMasterHint": "Turn off only if this company never remits CPP.",
+    "cpp2": "CPP2 (second additional contribution)",
+    "cpp2Hint": "Applies once an employee’s YMPE is exceeded — recommended on.",
+    "cppAgeExemption": "Exempt employees over 70 or under 18",
+    "cppAgeExemptionHint": "WageHub stops CPP once age exemptions apply, per CRA rules.",
+    "eiMaster": "Calculate EI",
+    "eiMasterHint": "Turn off only if this company never remits EI.",
+    "eiRateCategory": "EI rate category",
+    "eiOwnerFamily": "Owner/family exemption",
+    "eiOwnerFamilyHint": "Turn on for shareholder-employees who don’t participate in EI.",
+    "enabled": "Enabled",
+    "disabled": "Disabled",
+    "on": "On",
+    "remitterTitle": "CRA remitter type",
+    "remitterHelp": "This sets how soon each pay run’s remittance is due, and when WageHub warns you.",
+    "remitterSelectedNote": "{type} selected — WageHub will flag runs whose remittance falls due soon.",
+    "autoRunTitle": "Auto run",
+    "autoRunHelp": "Let WageHub process payroll automatically on schedule, with review still available.",
+    "autoRunFor": "Auto run for {group}",
+    "autoRunBody": "Hours are pulled from the last cycle and salaries stay the same. If anything looks unusual — a big change in hours, a new employee — WageHub pauses and asks first.",
+    "autoRunWhen": "Run",
+    "autoRunDays": "{count} days before pay date",
+    "autoRunNext": "Next 3 automatic runs",
+    "autoRunPayDate": "Pay date {date}",
+    "autoRunEstimate": "Estimated",
+    "autoRunNotify": "You’ll get a notification {count} days before each auto run, with a link to pause or review before it processes.",
+    "payCodeCpp": "CPP applicable",
+    "payCodeEi": "EI applicable",
+    "payCodeCppShort": "CPP",
+    "payCodeEiShort": "EI",
+    "roleHelp": {
+      "companyAdmin": "Full company settings and payroll control.",
+      "payrollPreparer": "Enter and prepare payroll runs.",
+      "payrollApprover": "Review and approve payroll.",
+      "viewOnly": "View payroll and reports only."
     }
   },
   "wizard": {
@@ -291,7 +333,16 @@
     "craPayrollAccount": "CRA 工资账户",
     "payrollFrequency": "发薪频率",
     "defaultPaymentMethod": "默认支付方式",
-    "remittanceFrequency": "缴纳频率"
+    "remittanceFrequency": "缴纳频率",
+    "companySetup": "Company setup",
+    "payrollDefaults": "Payroll defaults",
+    "businessDetails": "Business details",
+    "payrollDefaultsTitle": "CPP, EI and vacation defaults",
+    "craAccountHint": "Found on your CRA payroll account letter.",
+    "remitterType": "CRA remitter type",
+    "vacationPayPercent": "Vacation pay %",
+    "defaultsBanner": "We’ll use these defaults on every pay run — you can override them per employee.",
+    "continue": "Continue →"
   },
   "organization": {
     "title": "组织设置",
@@ -505,7 +556,10 @@
       "documents": "文档",
       "review": "审核"
     },
-    "sinPlaceholder": "123 456 789 or TEMP"
+    "sinPlaceholder": "123 456 789 or TEMP",
+    "subtitle": "A short guided setup — only the fields you need now.",
+    "stepOf": "Step {current} of {total}",
+    "provincialTd1": "Provincial TD1 claim (cents)"
   },
   "employeeDetail": {
     "loading": "正在加载员工…",
@@ -952,7 +1006,17 @@
     "orgType": {
       "EMPLOYER": "雇主",
       "ACCOUNTING_FIRM": "会计师事务所"
-    }
+    },
+    "remitterRegular": "Regular",
+    "remitterRegularHint": "By the 15th of the following month",
+    "remitterThreshold1": "Threshold 1",
+    "remitterThreshold1Hint": "By the 25th of the same month",
+    "remitterThreshold2": "Threshold 2",
+    "remitterThreshold2Hint": "Within 3 business days of pay date",
+    "remitterQuarterly": "Quarterly",
+    "remitterQuarterlyHint": "By the 15th, one month after quarter end",
+    "eiRateStandard": "Standard employer rate (1.4× employee)",
+    "eiRateReduced": "Reduced employer rate"
   },
   "health": {
     "status": "健康状态",
@@ -1179,7 +1243,9 @@
     "hintRrsp": "员工 RRSP 供款",
     "hintUnion": "工会费",
     "hintAdvance": "需收回的预支工资",
-    "hintOtherDed": "其他自愿扣除"
+    "hintOtherDed": "其他自愿扣除",
+    "changePayGroup": "Change pay group",
+    "changeEmployees": "Change employees"
   },
   "common": {
     "close": "Close",

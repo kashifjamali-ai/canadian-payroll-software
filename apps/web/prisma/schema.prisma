@@ -136,6 +136,18 @@ model CompanyPayrollFoundation {
   defaultVacationTreatment String?
   defaultHolidayJurisdiction String?
   overtimePolicyPlaceholder String?
+  /// Company-level statutory toggles (UI settings; engine uses later).
+  cppEnabled               Boolean  @default(true)
+  cpp2Enabled              Boolean  @default(true)
+  cppAgeExemption          Boolean  @default(true)
+  eiEnabled                Boolean  @default(true)
+  eiRateCategory           String?  @default("STANDARD")
+  eiOwnerFamilyExemption   Boolean  @default(false)
+  /// REGULAR | THRESHOLD_1 | THRESHOLD_2 | QUARTERLY
+  remitterType             String?  @default("REGULAR")
+  autoRunEnabled           Boolean  @default(false)
+  /// Days before pay date to process (e.g. 2).
+  autoRunDaysBefore        Int      @default(2)
   createdAt                DateTime @default(now())
   updatedAt                DateTime @updatedAt
   company                  Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)

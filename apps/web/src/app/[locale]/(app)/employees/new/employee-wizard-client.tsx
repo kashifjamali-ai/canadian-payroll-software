@@ -316,9 +316,10 @@ export function EmployeeWizardClient({ resumeId }: { resumeId?: string }) {
   if (loading) return <p className="muted">{t("loading")}</p>;
 
   return (
-    <section className="stack employee-wizard">
+    <section className="stack employee-wizard employee-wizard-light">
       <PageHeader
         title={t("title")}
+        subtitle={t("subtitle")}
         actions={
           <Link href="/employees" className="button-link">
             {t("cancel")}
@@ -326,24 +327,38 @@ export function EmployeeWizardClient({ resumeId }: { resumeId?: string }) {
         }
       />
 
-      <div className="card stack">
-      <ol className="wizard-stepper" aria-label={t("stepsLabel")}>
-        {STEPS.map((step, idx) => (
-          <li
-            key={step}
-            className="wizard-step"
-            data-done={idx < stepIdx}
-            data-active={idx === stepIdx}
-          >
-            <span className="wizard-step-marker">{idx + 1}</span>
-            <span className="wizard-step-label">{t(`steps.${step}`)}</span>
-          </li>
-        ))}
+      <div className="card stack settings-compact-card">
+      <p className="muted employee-wizard-step-of">
+        {t("stepOf", { current: stepIdx + 1, total: STEPS.length })}
+      </p>
+      <ol className="wizard-stepper employee-wizard-stepper" aria-label={t("stepsLabel")}>
+        {STEPS.map((step, idx) => {
+          const reachable = idx <= stepIdx;
+          return (
+            <li
+              key={step}
+              className="wizard-step"
+              data-done={idx < stepIdx}
+              data-active={idx === stepIdx}
+              data-clickable={reachable}
+            >
+              <button
+                type="button"
+                className="employee-step-btn"
+                disabled={!reachable || saving || idx === stepIdx}
+                onClick={() => goToStep(step)}
+              >
+                <span className="wizard-step-marker">{idx < stepIdx ? "✓" : idx + 1}</span>
+                <span className="wizard-step-label">{t(`steps.${step}`)}</span>
+              </button>
+            </li>
+          );
+        })}
       </ol>
 
       <div className="wizard-panel stack">
         {currentStep === "personal" ? (
-          <>
+          <div className="form-grid form-grid-compact">
             <label>
               {t("firstName")}
               <input
@@ -404,11 +419,11 @@ export function EmployeeWizardClient({ resumeId }: { resumeId?: string }) {
                 ))}
               </select>
             </label>
-          </>
+          </div>
         ) : null}
 
         {currentStep === "employment" ? (
-          <>
+          <div className="form-grid form-grid-compact">
             <label>
               {t("position")}
               <input
@@ -450,11 +465,11 @@ export function EmployeeWizardClient({ resumeId }: { resumeId?: string }) {
                 ))}
               </select>
             </label>
-          </>
+          </div>
         ) : null}
 
         {currentStep === "compensation" ? (
-          <>
+          <div className="form-grid form-grid-compact">
             <label>
               {t("payType")}
               <select
@@ -517,12 +532,14 @@ export function EmployeeWizardClient({ resumeId }: { resumeId?: string }) {
                 onChange={(e) => setField("defaultRegularHours", e.target.value)}
               />
             </label>
-          </>
+          </div>
         ) : null}
 
         {currentStep === "tax" ? (
-          <>
-            <p className="muted">{t("taxNote")}</p>
+          <div className="form-grid form-grid-compact">
+            <p className="muted" style={{ gridColumn: "1 / -1" }}>
+              {t("taxNote")}
+            </p>
             <label>
               {t("taxProvince")}
               <select
@@ -545,11 +562,20 @@ export function EmployeeWizardClient({ resumeId }: { resumeId?: string }) {
                 onChange={(e) => setField("federalTD1ClaimCents", e.target.value)}
               />
             </label>
-          </>
+            <label>
+              {t("provincialTd1")}
+              <input
+                type="number"
+                min="0"
+                value={String(form.provincialTD1ClaimCents ?? "0")}
+                onChange={(e) => setField("provincialTD1ClaimCents", e.target.value)}
+              />
+            </label>
+          </div>
         ) : null}
 
         {currentStep === "banking" ? (
-          <>
+          <div className="form-grid form-grid-compact">
             <label>
               {t("institutionNumber")}
               <input
@@ -575,11 +601,11 @@ export function EmployeeWizardClient({ resumeId }: { resumeId?: string }) {
               />
               <span className="field-hint">{t("accountHint")}</span>
             </label>
-          </>
+          </div>
         ) : null}
 
         {currentStep === "vacation" ? (
-          <>
+          <div className="form-grid form-grid-compact">
             <label>
               {t("vacationPercent")}
               <input
@@ -601,7 +627,7 @@ export function EmployeeWizardClient({ resumeId }: { resumeId?: string }) {
                 <option value="RETAINED">{t("vacationRetained")}</option>
               </select>
             </label>
-          </>
+          </div>
         ) : null}
 
         {currentStep === "documents" ? (

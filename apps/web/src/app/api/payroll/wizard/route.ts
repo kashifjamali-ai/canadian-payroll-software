@@ -41,6 +41,8 @@ const patchSchema = z.object({
 const postSchema = z.object({
   action: z.enum(["advance", "back", "submit_review", "approve", "save"]),
   step: z.number().int().min(1).max(5).optional(),
+  /** Explicit destination when navigating backward (e.g. jump to pay group). */
+  toStep: z.number().int().min(1).max(5).optional(),
   payFrequency: z.string().optional(),
   selectedEmployeeIds: z.array(z.string()).optional(),
   expectedVersion: z.number().int().optional().nullable(),
@@ -466,7 +468,9 @@ export async function POST(request: Request) {
   }
 
   if (parsed.data.action === "back") {
-    step = Math.max(1, (parsed.data.step ?? step) - 1);
+    const fromStep = parsed.data.step ?? step;
+    step = parsed.data.toStep ?? Math.max(1, fromStep - 1);
+    if (step > fromStep) step = Math.max(1, fromStep - 1);
     if (payRun.status === PayRunStatus.REVIEW && step <= 3) {
       await prisma.payRun.update({
         where: { id: payRun.id },

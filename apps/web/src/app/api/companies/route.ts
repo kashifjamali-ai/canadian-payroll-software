@@ -19,6 +19,15 @@ const payrollFoundationSchema = z.object({
   defaultVacationTreatment: z.string().trim().max(80).optional(),
   defaultHolidayJurisdiction: z.string().trim().max(80).optional(),
   overtimePolicyPlaceholder: z.string().trim().max(200).optional(),
+  remitterType: z.string().trim().max(40).optional(),
+  cppEnabled: z.boolean().optional(),
+  cpp2Enabled: z.boolean().optional(),
+  cppAgeExemption: z.boolean().optional(),
+  eiEnabled: z.boolean().optional(),
+  eiRateCategory: z.string().trim().max(40).optional(),
+  eiOwnerFamilyExemption: z.boolean().optional(),
+  autoRunEnabled: z.boolean().optional(),
+  autoRunDaysBefore: z.number().int().min(1).max(14).optional(),
 });
 
 const createSchema = z.object({

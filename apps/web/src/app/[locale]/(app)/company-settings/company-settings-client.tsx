@@ -5,11 +5,6 @@ import { useTranslations } from "next-intl";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Link } from "@/i18n/navigation";
-import {
-  PAYMENT_METHODS,
-  PAYROLL_FREQUENCIES,
-  REMITTANCE_FREQUENCIES,
-} from "@/lib/payroll-options";
 import { apiFetch } from "@/lib/auth/fetch";
 import { PROVINCES } from "@/lib/provinces";
 import {
@@ -21,12 +16,12 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { StatusBadge } from "@/components/shell/status-badge";
 import { CompanyBrandingSection } from "./company-branding-section";
 import { CompanyPayCodesSection } from "./company-pay-codes-section";
+import {
+  CompanyPayrollFoundationSection,
+  type PayrollFoundationState,
+} from "./company-payroll-foundation-section";
 
-type PayrollFoundation = {
-  payrollFrequency?: string | null;
-  defaultPaymentMethod?: string | null;
-  remittanceFrequency?: string | null;
-};
+type PayrollFoundation = PayrollFoundationState;
 
 type CompanyData = {
   legalName?: string;
@@ -121,7 +116,6 @@ export function CompanySettingsClient({
 }) {
   const t = useTranslations("company");
   const tWizard = useTranslations("wizard");
-  const tOptions = useTranslations("options");
   const tRoles = useTranslations("roles");
   const tCommon = useTranslations("common");
   const searchParams = useSearchParams();
@@ -172,10 +166,10 @@ export function CompanySettingsClient({
     setCompany((prev) => ({ ...prev, [field]: value }));
   }
 
-  function updateFoundation(field: keyof PayrollFoundation, value: string) {
+  function updateFoundation(patch: Partial<PayrollFoundation>) {
     setCompany((prev) => ({
       ...prev,
-      payrollFoundation: { ...prev.payrollFoundation, [field]: value },
+      payrollFoundation: { ...prev.payrollFoundation, ...patch },
     }));
   }
 
@@ -360,7 +354,7 @@ export function CompanySettingsClient({
   ) {
     return (
       <form
-        className="stack"
+        className="permissions-invite-form"
         onSubmit={(e) => {
           void sendInvite(e, roles, purpose);
         }}
@@ -372,6 +366,7 @@ export function CompanySettingsClient({
             value={inviteEmail}
             onChange={(e) => setInviteEmail(e.target.value)}
             required
+            placeholder="name@company.com"
           />
         </label>
         <label>
@@ -387,7 +382,7 @@ export function CompanySettingsClient({
             ))}
           </select>
         </label>
-        <button type="submit" className="button-secondary">
+        <button type="submit" className="button-primary">
           {t("sendInvite")}
         </button>
       </form>
@@ -397,29 +392,24 @@ export function CompanySettingsClient({
   const foundation = company.payrollFoundation || {};
 
   return (
-    <div className="stack">
-      <section className="card stack">
-        <h1>{title}</h1>
-        <div className="company-name-display">
-          <div className="stat">
-            <span className="muted">{t("legalName")}</span>
+    <div className="stack company-settings">
+      <header className="company-settings-hero">
+        <div>
+          <h1>{title}</h1>
+          <p className="muted company-settings-hero-meta">
             <strong>{initial.legalName}</strong>
-          </div>
-          <div className="stat">
-            <span className="muted">{t("province")}</span>
-            <strong>{initial.provinceCode}</strong>
-          </div>
-          <div className="stat">
-            <span className="muted">{t("yourRole")}</span>
-            <strong>{initial.role}</strong>
-          </div>
+            <span aria-hidden>·</span>
+            <span>{initial.provinceCode}</span>
+            <span aria-hidden>·</span>
+            <span>{initial.role}</span>
+          </p>
         </div>
-        <Link href="/onboarding/company" className="button-link">
+        <Link href="/onboarding/company" className="button-secondary button-compact">
           {t("addCompany")}
         </Link>
-      </section>
+      </header>
 
-      <div className="settings-tabs" role="tablist" aria-label={title}>
+      <div className="settings-tabs settings-tabs-compact" role="tablist" aria-label={title}>
         {TAB_IDS.map((id) => (
           <Link
             key={id}
@@ -442,145 +432,155 @@ export function CompanySettingsClient({
       {message ? <p className="badge ok">{message}</p> : null}
 
       {tab === "profile" ? (
-        <form className="settings-grid" onSubmit={(e) => void saveProfile(e)}>
-          <section className="card stack">
+        <form className="settings-compact stack" onSubmit={(e) => void saveProfile(e)}>
+          <section className="card stack settings-compact-card">
             <h2>{t("tabs.profile")}</h2>
-            <label>
-              {t("operatingName")}
-              <input
-                value={company.operatingName || ""}
-                onChange={(e) => updateField("operatingName", e.target.value)}
-              />
-            </label>
-            <label>
-              {tWizard("addressLine1")}
-              <input
-                value={company.addressLine1 || ""}
-                onChange={(e) => updateField("addressLine1", e.target.value)}
-              />
-            </label>
-            <label>
-              {t("addressLine2")}
-              <input
-                value={company.addressLine2 || ""}
-                onChange={(e) => updateField("addressLine2", e.target.value)}
-              />
-            </label>
-            <label>
-              {tWizard("city")}
-              <input
-                value={company.city || ""}
-                onChange={(e) => updateField("city", e.target.value)}
-              />
-            </label>
-            <label>
-              {t("province")}
-              <select value={company.provinceCode || initial.provinceCode} disabled>
-                {PROVINCES.map((p) => (
-                  <option key={p.code} value={p.code}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              {tWizard("postalCode")}
-              <input
-                value={company.postalCode || ""}
-                onChange={(e) => updateField("postalCode", e.target.value)}
-              />
-            </label>
+            <div className="form-grid form-grid-compact">
+              <label>
+                {t("operatingName")}
+                <input
+                  value={company.operatingName || ""}
+                  onChange={(e) => updateField("operatingName", e.target.value)}
+                />
+              </label>
+              <label>
+                {t("province")}
+                <select value={company.provinceCode || initial.provinceCode} disabled>
+                  {PROVINCES.map((p) => (
+                    <option key={p.code} value={p.code}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                {tWizard("addressLine1")}
+                <input
+                  value={company.addressLine1 || ""}
+                  onChange={(e) => updateField("addressLine1", e.target.value)}
+                />
+              </label>
+              <label>
+                {t("addressLine2")}
+                <input
+                  value={company.addressLine2 || ""}
+                  onChange={(e) => updateField("addressLine2", e.target.value)}
+                />
+              </label>
+              <label>
+                {tWizard("city")}
+                <input
+                  value={company.city || ""}
+                  onChange={(e) => updateField("city", e.target.value)}
+                />
+              </label>
+              <label>
+                {tWizard("postalCode")}
+                <input
+                  value={company.postalCode || ""}
+                  onChange={(e) => updateField("postalCode", e.target.value)}
+                />
+              </label>
+            </div>
           </section>
 
-          <section className="card stack">
+          <section className="card stack settings-compact-card">
             <h2>{tWizard("contacts")}</h2>
-            <label>
-              {tWizard("mainPhone")}
-              <input
-                value={company.mainPhone || ""}
-                onChange={(e) => updateField("mainPhone", e.target.value)}
-              />
-            </label>
-            <label>
-              {tWizard("generalEmail")}
-              <input
-                type="email"
-                value={company.generalEmail || ""}
-                onChange={(e) => updateField("generalEmail", e.target.value)}
-              />
-            </label>
-            <label>
-              {t("website")}
-              <input
-                value={company.website || ""}
-                onChange={(e) => updateField("website", e.target.value)}
-              />
-            </label>
-            <label>
-              {tWizard("payrollContactName")}
-              <input
-                value={company.payrollContactName || ""}
-                onChange={(e) => updateField("payrollContactName", e.target.value)}
-              />
-            </label>
-            <label>
-              {tWizard("payrollContactEmail")}
-              <input
-                type="email"
-                value={company.payrollContactEmail || ""}
-                onChange={(e) => updateField("payrollContactEmail", e.target.value)}
-              />
-            </label>
-            <label>
-              {t("payrollContactPhone")}
-              <input
-                value={company.payrollContactPhone || ""}
-                onChange={(e) => updateField("payrollContactPhone", e.target.value)}
-              />
-            </label>
-            <button type="submit" className="button-primary" disabled={saving}>
-              {t("save")}
-            </button>
+            <div className="form-grid form-grid-compact">
+              <label>
+                {tWizard("mainPhone")}
+                <input
+                  value={company.mainPhone || ""}
+                  onChange={(e) => updateField("mainPhone", e.target.value)}
+                />
+              </label>
+              <label>
+                {tWizard("generalEmail")}
+                <input
+                  type="email"
+                  value={company.generalEmail || ""}
+                  onChange={(e) => updateField("generalEmail", e.target.value)}
+                />
+              </label>
+              <label>
+                {t("website")}
+                <input
+                  value={company.website || ""}
+                  onChange={(e) => updateField("website", e.target.value)}
+                />
+              </label>
+              <label>
+                {tWizard("payrollContactName")}
+                <input
+                  value={company.payrollContactName || ""}
+                  onChange={(e) => updateField("payrollContactName", e.target.value)}
+                />
+              </label>
+              <label>
+                {tWizard("payrollContactEmail")}
+                <input
+                  type="email"
+                  value={company.payrollContactEmail || ""}
+                  onChange={(e) => updateField("payrollContactEmail", e.target.value)}
+                />
+              </label>
+              <label>
+                {t("payrollContactPhone")}
+                <input
+                  value={company.payrollContactPhone || ""}
+                  onChange={(e) => updateField("payrollContactPhone", e.target.value)}
+                />
+              </label>
+            </div>
+            <div className="settings-save-row">
+              <button type="submit" className="button-primary" disabled={saving}>
+                {t("save")}
+              </button>
+            </div>
           </section>
         </form>
       ) : null}
 
       {tab === "taxAccounts" ? (
-        <form className="settings-grid" onSubmit={(e) => void saveTaxAccounts(e)}>
-          <section className="card stack">
+        <form className="settings-compact stack" onSubmit={(e) => void saveTaxAccounts(e)}>
+          <section className="card stack settings-compact-card">
             <h2>{t("tabs.taxAccounts")}</h2>
             <p className="muted">{t("taxAccountsNote")}</p>
-            <label>
-              {t("businessNumber")}
-              <input
-                value={company.businessNumber || ""}
-                onChange={(e) => updateField("businessNumber", e.target.value)}
-              />
-            </label>
-            <label>
-              {tWizard("craPayrollAccount")}
-              <input
-                value={company.craPayrollAccount || ""}
-                onChange={(e) => updateField("craPayrollAccount", e.target.value)}
-              />
-            </label>
-            <label>
-              {t("gstHstNumber")}
-              <input
-                value={company.gstHstNumber || ""}
-                onChange={(e) => updateField("gstHstNumber", e.target.value)}
-              />
-            </label>
-            <label>
-              {t("wcbNumber")}
-              <input
-                value={company.wcbNumber || ""}
-                onChange={(e) => updateField("wcbNumber", e.target.value)}
-              />
-            </label>
-            <button type="submit" className="button-primary" disabled={saving}>
-              {t("save")}
-            </button>
+            <div className="form-grid form-grid-compact">
+              <label>
+                {t("businessNumber")}
+                <input
+                  value={company.businessNumber || ""}
+                  onChange={(e) => updateField("businessNumber", e.target.value)}
+                />
+              </label>
+              <label>
+                {tWizard("craPayrollAccount")}
+                <input
+                  value={company.craPayrollAccount || ""}
+                  onChange={(e) => updateField("craPayrollAccount", e.target.value)}
+                />
+              </label>
+              <label>
+                {t("gstHstNumber")}
+                <input
+                  value={company.gstHstNumber || ""}
+                  onChange={(e) => updateField("gstHstNumber", e.target.value)}
+                />
+              </label>
+              <label>
+                {t("wcbNumber")}
+                <input
+                  value={company.wcbNumber || ""}
+                  onChange={(e) => updateField("wcbNumber", e.target.value)}
+                />
+              </label>
+            </div>
+            <div className="settings-save-row">
+              <button type="submit" className="button-primary" disabled={saving}>
+                {t("save")}
+              </button>
+            </div>
           </section>
         </form>
       ) : null}
@@ -594,53 +594,12 @@ export function CompanySettingsClient({
       ) : null}
 
       {tab === "payrollSettings" ? (
-        <form className="settings-grid" onSubmit={(e) => void savePayrollSettings(e)}>
-          <section className="card stack">
-            <h2>{t("tabs.payrollSettings")}</h2>
-            <label>
-              {tWizard("payrollFrequency")}
-              <select
-                value={foundation.payrollFrequency || "BIWEEKLY"}
-                onChange={(e) => updateFoundation("payrollFrequency", e.target.value)}
-              >
-                {PAYROLL_FREQUENCIES.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {tOptions(o.labelKey)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              {tWizard("defaultPaymentMethod")}
-              <select
-                value={foundation.defaultPaymentMethod || "DIRECT_DEPOSIT"}
-                onChange={(e) => updateFoundation("defaultPaymentMethod", e.target.value)}
-              >
-                {PAYMENT_METHODS.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {tOptions(o.labelKey)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              {tWizard("remittanceFrequency")}
-              <select
-                value={foundation.remittanceFrequency || "MONTHLY"}
-                onChange={(e) => updateFoundation("remittanceFrequency", e.target.value)}
-              >
-                {REMITTANCE_FREQUENCIES.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {tOptions(o.labelKey)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <button type="submit" className="button-primary" disabled={saving}>
-              {t("save")}
-            </button>
-          </section>
-        </form>
+        <CompanyPayrollFoundationSection
+          foundation={foundation}
+          saving={saving}
+          onChange={updateFoundation}
+          onSave={(e) => void savePayrollSettings(e)}
+        />
       ) : null}
 
       {tab === "payrollConfig" ? (
@@ -651,44 +610,64 @@ export function CompanySettingsClient({
       ) : null}
 
       {tab === "usersAccess" ? (
-        <section className="card stack">
-          <h2>{t("usersAccess")}</h2>
-          <p className="muted">{t("usersAccessNote")}</p>
-          {renderInviteForm(COMPANY_INVITE_ROLE_OPTIONS, "EMPLOYER_USER")}
-          <h3>{t("pendingInvites")}</h3>
-          {renderInvitationsTable("EMPLOYER_USER")}
-        </section>
+        <div className="settings-compact stack">
+          <section className="card stack settings-compact-card">
+            <h2>{t("usersAccess")}</h2>
+            <p className="muted">{t("usersAccessNote")}</p>
+            <div className="permissions-role-grid">
+              {COMPANY_INVITE_ROLE_OPTIONS.map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  className="permissions-role-tile"
+                  data-selected={inviteRole === opt.value}
+                  onClick={() => setInviteRole(opt.value)}
+                >
+                  <strong>{roleLabel(opt.key)}</strong>
+                  <span className="muted">{t(`roleHelp.${opt.key}`)}</span>
+                </button>
+              ))}
+            </div>
+            {renderInviteForm(COMPANY_INVITE_ROLE_OPTIONS, "EMPLOYER_USER")}
+          </section>
+          <section className="card stack settings-compact-card">
+            <h3>{t("pendingInvites")}</h3>
+            {renderInvitationsTable("EMPLOYER_USER")}
+          </section>
+        </div>
       ) : null}
 
       {tab === "accountantAccess" ? (
-        <section className="card stack">
-          <h2>{t("tabs.accountantAccess")}</h2>
-          <p className="muted">{t("accountantAccessNote")}</p>
-          <p className="muted">{t("accountantActiveNote")}</p>
-          {renderInviteForm(ACCOUNTANT_ACCESS_ROLE_OPTIONS, "ACCOUNTANT_ACCESS")}
-
-          <fieldset className="form-fieldset stack">
-            <legend>{t("accountantPermissions")}</legend>
-            <p className="muted">{t("accountantPermissionsNote")}</p>
-            {ACCOUNTANT_PERMISSIONS.map((perm) => (
-              <label key={perm.key} className="checkbox-row">
-                <input type="checkbox" checked={perm.working} disabled readOnly />
-                <span>
-                  {t(`accountantPerm.${perm.key}`)}
-                  {!perm.working ? (
-                    <>
-                      {" "}
-                      <StatusBadge label={tCommon("comingSprint3")} tone="neutral" />
-                    </>
-                  ) : null}
-                </span>
-              </label>
-            ))}
-          </fieldset>
-
-          <h3>{t("pendingInvites")}</h3>
-          {renderInvitationsTable("ACCOUNTANT_ACCESS", t("removeAccess"))}
-        </section>
+        <div className="settings-compact stack">
+          <section className="card stack settings-compact-card">
+            <h2>{t("tabs.accountantAccess")}</h2>
+            <p className="muted">{t("accountantAccessNote")}</p>
+            <p className="muted">{t("accountantActiveNote")}</p>
+            {renderInviteForm(ACCOUNTANT_ACCESS_ROLE_OPTIONS, "ACCOUNTANT_ACCESS")}
+            <div className="permissions-checklist">
+              <h3>{t("accountantPermissions")}</h3>
+              <p className="muted">{t("accountantPermissionsNote")}</p>
+              {ACCOUNTANT_PERMISSIONS.map((perm) => (
+                <label key={perm.key} className="checkbox-row">
+                  <input type="checkbox" checked={perm.working} disabled readOnly />
+                  <span>
+                    {t(`accountantPerm.${perm.key}`)}
+                    {!perm.working ? (
+                      <>
+                        {" "}
+                        <StatusBadge label={tCommon("comingSprint3")} tone="neutral" />
+                      </>
+                    ) : null}
+                  </span>
+                </label>
+              ))}
+            </div>
+          </section>
+          <section className="card stack settings-compact-card">
+            <h3>{t("pendingInvites")}</h3>
+            {renderInvitationsTable("ACCOUNTANT_ACCESS", t("removeAccess"))}
+          </section>
+        </div>
       ) : null}
 
       {tab === "documents" ? (

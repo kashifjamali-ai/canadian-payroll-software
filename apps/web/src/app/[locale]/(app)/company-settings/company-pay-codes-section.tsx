@@ -45,6 +45,8 @@ export function CompanyPayCodesSection({
   const [catalog, setCatalog] = useState<PayCodeCatalog>(() => mergePayCodeCatalog(initialCatalog));
   const [newLabel, setNewLabel] = useState("");
   const [newKind, setNewKind] = useState<PayCodeKind>("INCOME");
+  const [newCpp, setNewCpp] = useState(true);
+  const [newEi, setNewEi] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showArchived, setShowArchived] = useState(false);
@@ -68,9 +70,22 @@ export function CompanyPayCodesSection({
     const code = slugCode(label, newKind, catalog[key]);
     setCatalog((prev) => ({
       ...prev,
-      [key]: [...prev[key], { code, label, kind: newKind, system: false, archived: false }],
+      [key]: [
+        ...prev[key],
+        {
+          code,
+          label,
+          kind: newKind,
+          system: false,
+          archived: false,
+          cppApplicable: newKind !== "DEDUCTION" ? newCpp : false,
+          eiApplicable: newKind === "INCOME" ? newEi : false,
+        },
+      ],
     }));
     setNewLabel("");
+    setNewCpp(true);
+    setNewEi(true);
   }
 
   async function saveCatalog(event: FormEvent) {
@@ -91,22 +106,25 @@ export function CompanyPayCodesSection({
   }
 
   return (
-    <div className="stack">
-      <section className="card stack">
+    <div className="stack settings-compact">
+      <section className="card stack settings-compact-card">
         <h2>{t("tabs.payrollConfig")}</h2>
         <p className="muted">{t("payCodesNote")}</p>
 
         {KIND_KEYS.map(({ kind, catalogKey, titleKey }) => {
           const rows = catalog[catalogKey].filter((c) => showArchived || !c.archived);
+          const showStatutory = kind !== "DEDUCTION";
           return (
             <div key={kind} className="stack">
               <h3>{t(titleKey)}</h3>
               <div className="table-wrap">
-                <table className="data-table">
+                <table className="data-table data-table-compact">
                   <thead>
                     <tr>
                       <th>{t("payCodeCode")}</th>
                       <th>{t("payCodeLabel")}</th>
+                      {showStatutory ? <th>{t("payCodeCpp")}</th> : null}
+                      {showStatutory ? <th>{t("payCodeEi")}</th> : null}
                       <th>{t("payCodeStatus")}</th>
                       <th />
                     </tr>
@@ -126,6 +144,40 @@ export function CompanyPayCodesSection({
                             aria-label={t("payCodeLabel")}
                           />
                         </td>
+                        {showStatutory ? (
+                          <td>
+                            <label className="checkbox-inline">
+                              <input
+                                type="checkbox"
+                                checked={row.cppApplicable !== false}
+                                onChange={(e) =>
+                                  updateCode(catalogKey, row.code, {
+                                    cppApplicable: e.target.checked,
+                                  })
+                                }
+                                aria-label={t("payCodeCpp")}
+                              />
+                              {t("payCodeCppShort")}
+                            </label>
+                          </td>
+                        ) : null}
+                        {showStatutory ? (
+                          <td>
+                            <label className="checkbox-inline">
+                              <input
+                                type="checkbox"
+                                checked={Boolean(row.eiApplicable)}
+                                onChange={(e) =>
+                                  updateCode(catalogKey, row.code, {
+                                    eiApplicable: e.target.checked,
+                                  })
+                                }
+                                aria-label={t("payCodeEi")}
+                              />
+                              {t("payCodeEiShort")}
+                            </label>
+                          </td>
+                        ) : null}
                         <td>
                           {row.archived ? (
                             <span className="badge neutral">{t("payCodeArchived")}</span>
@@ -178,7 +230,7 @@ export function CompanyPayCodesSection({
 
         <form className="stack" onSubmit={addCustom}>
           <h3>{t("payCodeAddCustom")}</h3>
-          <div className="form-grid">
+          <div className="form-grid form-grid-compact">
             <label>
               {t("payCodeLabel")}
               <input
@@ -191,7 +243,12 @@ export function CompanyPayCodesSection({
               {t("payCodeKind")}
               <select
                 value={newKind}
-                onChange={(e) => setNewKind(e.target.value as PayCodeKind)}
+                onChange={(e) => {
+                  const kind = e.target.value as PayCodeKind;
+                  setNewKind(kind);
+                  setNewCpp(kind !== "DEDUCTION");
+                  setNewEi(kind === "INCOME");
+                }}
               >
                 <option value="INCOME">{t("payCodesIncome")}</option>
                 <option value="DEDUCTION">{t("payCodesDeductions")}</option>
@@ -199,6 +256,26 @@ export function CompanyPayCodesSection({
               </select>
             </label>
           </div>
+          {newKind !== "DEDUCTION" ? (
+            <div className="inline-actions">
+              <label className="checkbox-inline">
+                <input
+                  type="checkbox"
+                  checked={newCpp}
+                  onChange={(e) => setNewCpp(e.target.checked)}
+                />
+                {t("payCodeCpp")}
+              </label>
+              <label className="checkbox-inline">
+                <input
+                  type="checkbox"
+                  checked={newEi}
+                  onChange={(e) => setNewEi(e.target.checked)}
+                />
+                {t("payCodeEi")}
+              </label>
+            </div>
+          ) : null}
           <button type="submit" className="button-secondary">
             {t("payCodeAdd")}
           </button>

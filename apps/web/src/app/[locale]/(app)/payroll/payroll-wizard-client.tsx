@@ -611,26 +611,47 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
   }
 
   async function goBack() {
+    await goToStep(Math.max(1, step - 1));
+  }
+
+  async function goToStep(target: number) {
+    if (!payload || busy || finished) return;
+    if (target < 1 || target > 5 || target === step) return;
+    const maxReached = payload.wizard.maxReachedStep;
+    if (target > maxReached && target > step) return;
+    if (payload.payRun.status === "COMPLETED") return;
+
     setBusy(true);
     setMessage(null);
     try {
-      if (step === 3) await saveEntries();
-      const res = await apiFetch("/api/payroll/wizard", {
-        method: "POST",
-        body: JSON.stringify({
-          action: "back",
-          step,
-          payFrequency: frequency,
-          selectedEmployeeIds: Array.from(selected),
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setMessage(data.error || t("saveFailed"));
+      if (step === 3 && target !== 3) await saveEntries();
+
+      // Backward jumps (and unlocking REVIEW) go through the back action.
+      if (target < step) {
+        const res = await apiFetch("/api/payroll/wizard", {
+          method: "POST",
+          body: JSON.stringify({
+            action: "back",
+            step,
+            toStep: target,
+            payFrequency: frequency,
+            selectedEmployeeIds: Array.from(selected),
+          }),
+        });
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !data) {
+          setMessage((data && data.error) || t("saveFailed"));
+          return;
+        }
+        applyPayload(data);
+        setSavedAt(new Date().toISOString());
+        router.replace(`/payroll?step=${data.wizard?.step ?? target}`);
         return;
       }
-      applyPayload(data);
-      router.replace(`/payroll?step=${data.wizard.step}`);
+
+      const saved = await saveProgress({ step: target });
+      if (!saved) return;
+      router.replace(`/payroll?step=${target}`);
     } finally {
       setBusy(false);
     }
@@ -743,12 +764,24 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
             const n = idx + 1;
             const done = n < step || finished;
             const active = n === step && !finished;
+            const reachable =
+              !finished &&
+              payload.payRun.status !== "COMPLETED" &&
+              (n <= payload.wizard.maxReachedStep || n <= step);
             return (
-              <li key={key} data-active={active} data-done={done}>
-                <span className="payroll-wizard-marker" aria-hidden>
-                  {done ? "✓" : n}
-                </span>
-                <span className="payroll-wizard-step-label">{t(`steps.${key}`)}</span>
+              <li key={key} data-active={active} data-done={done} data-clickable={reachable}>
+                <button
+                  type="button"
+                  className="payroll-wizard-step-btn"
+                  disabled={!reachable || busy || active}
+                  onClick={() => void goToStep(n)}
+                  aria-current={active ? "step" : undefined}
+                >
+                  <span className="payroll-wizard-marker" aria-hidden>
+                    {done ? "✓" : n}
+                  </span>
+                  <span className="payroll-wizard-step-label">{t(`steps.${key}`)}</span>
+                </button>
               </li>
             );
           })}
@@ -904,6 +937,24 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
                     pay: formatDate(period.payDate, locale),
                   })}
                 </p>
+                <div className="payroll-context-links">
+                  <button
+                    type="button"
+                    className="button-link"
+                    disabled={busy || locked}
+                    onClick={() => void goToStep(1)}
+                  >
+                    {t("changePayGroup")}
+                  </button>
+                  <button
+                    type="button"
+                    className="button-link"
+                    disabled={busy || locked}
+                    onClick={() => void goToStep(2)}
+                  >
+                    {t("changeEmployees")}
+                  </button>
+                </div>
               </div>
               <button
                 type="button"
@@ -1057,24 +1108,30 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
             <h2>{t("reviewTitle")}</h2>
             <p className="muted">{t("reviewHelp")}</p>
 
-            <div className="payroll-summary-bar">
-              <div>
+            <div className="payroll-summary-inline" aria-label={t("reviewTitle")}>
+              <span>
                 <span className="muted">{t("payPeriod")}</span>
                 <strong>
                   {formatDate(period.startDate, locale)} – {formatDate(period.endDate, locale)}
                 </strong>
-              </div>
-              <div>
+              </span>
+              <span className="payroll-summary-sep" aria-hidden>
+                ·
+              </span>
+              <span>
                 <span className="muted">{t("paymentDate")}</span>
                 <strong>{formatDate(period.payDate, locale)}</strong>
-              </div>
-              <div>
+              </span>
+              <span className="payroll-summary-sep" aria-hidden>
+                ·
+              </span>
+              <span>
                 <span className="muted">{t("employeesPaid")}</span>
                 <strong>{liveTotals.employeeCount}</strong>
-              </div>
+              </span>
             </div>
 
-            <dl className="payroll-totals">
+            <dl className="payroll-totals payroll-totals-compact">
               <div>
                 <dt>{t("grossPay")}</dt>
                 <dd>{money(liveTotals.gross, locale)}</dd>
@@ -1154,19 +1211,25 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
           <div className="stack">
             <h2>{t("approveTitle")}</h2>
             <p className="muted">{t("approveHelp")}</p>
-            <div className="payroll-summary-bar">
-              <div>
+            <div className="payroll-summary-inline" aria-label={t("approveTitle")}>
+              <span>
                 <span className="muted">{t("paymentDate")}</span>
                 <strong>{formatDate(period.payDate, locale)}</strong>
-              </div>
-              <div>
+              </span>
+              <span className="payroll-summary-sep" aria-hidden>
+                ·
+              </span>
+              <span>
                 <span className="muted">{t("employeesPaid")}</span>
                 <strong>{liveTotals.employeeCount}</strong>
-              </div>
-              <div>
+              </span>
+              <span className="payroll-summary-sep" aria-hidden>
+                ·
+              </span>
+              <span>
                 <span className="muted">{t("netPay")}</span>
                 <strong>{money(liveTotals.net, locale)}</strong>
-              </div>
+              </span>
             </div>
             <ul className="checklist checklist-pending">
               <li>{t("willApprove")}</li>
