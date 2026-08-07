@@ -167,8 +167,10 @@ async function applyFrequencyAndPeriod(
     dates.start,
     dates.end,
   );
+  // Keep the existing open period dates when suggested dates collide with history.
+  // Pay-group selection should still succeed so the wizard can continue.
   if (!noOverlap) {
-    return { error: "Pay period dates overlap with an existing period." as const };
+    return null;
   }
 
   await prisma.payPeriod.update({
