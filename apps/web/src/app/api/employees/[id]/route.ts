@@ -210,7 +210,7 @@ export async function PATCH(request: Request, context: RouteContext) {
           data.overtimeEligible !== undefined
             ? data.overtimeEligible
             : payTypeChanging
-              ? null
+              ? false
               : existing.overtimeEligible,
         basePayAmount:
           data.basePayAmount !== undefined

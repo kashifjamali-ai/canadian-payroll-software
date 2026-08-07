@@ -34,7 +34,8 @@ const EMPTY: Omit<CompensationFields, "payType"> = {
   perMileRate: null,
   defaultRegularHours: null,
   overtimeMultiplier: null,
-  overtimeEligible: null,
+  // Non-nullable on Employee — never write null through Prisma.
+  overtimeEligible: false,
   basePayAmount: null,
 };
 
