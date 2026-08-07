@@ -1309,6 +1309,20 @@ textarea {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
+  max-width: 100%;
+}
+
+@media (max-width: 720px) {
+  .employee-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 0.25rem;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .employee-tab {
+    flex: 0 0 auto;
+  }
 }
 
 .employee-tab {
@@ -1391,6 +1405,36 @@ textarea {
   display: grid;
   gap: 1rem;
   grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+}
+
+.report-card-wide {
+  width: 100%;
+}
+
+.report-coming-list {
+  list-style: none;
+  margin: 0;
+  padding: 0.35rem 0.85rem;
+  display: grid;
+  gap: 0;
+}
+
+.report-coming-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.report-coming-row:last-child {
+  border-bottom: 0;
+}
+
+.report-coming-row p {
+  margin: 0.2rem 0 0;
 }
 
 .report-card h2 {
@@ -1524,6 +1568,23 @@ textarea {
   height: 2px;
   background: var(--line);
   z-index: 0;
+}
+
+.wizard-stepper-progress::after {
+  content: "";
+  position: absolute;
+  left: 8%;
+  top: 1.05rem;
+  height: 2px;
+  width: min(var(--wizard-progress, 0%), 84%);
+  background: var(--ok);
+  z-index: 0;
+  transition: width 0.2s ease;
+}
+
+.form-grid > label,
+.form-grid-compact > label {
+  min-width: 0;
 }
 
 .wizard-stepper > .wizard-step {
@@ -2687,6 +2748,37 @@ a.dashboard-widget:hover {
 .data-table-compact td {
   padding: 0.45rem 0.4rem;
   font-size: 0.9rem;
+}
+
+.payroll-review-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(14rem, 0.8fr);
+  gap: 0.85rem;
+  align-items: start;
+}
+
+.payroll-review-pane {
+  padding: 0.85rem 1rem;
+}
+
+.dashboard-autorun {
+  margin-left: auto;
+}
+
+.dashboard-advanced {
+  margin-top: 0.35rem;
+}
+
+.dashboard-advanced summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+@media (max-width: 900px) {
+  .payroll-review-split {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (max-width: 900px) {

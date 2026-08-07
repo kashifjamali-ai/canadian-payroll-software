@@ -8,7 +8,13 @@ import { apiFetch } from "@/lib/auth/fetch";
 
 const EMPLOYER_NAV = [
   { href: "/dashboard", key: "dashboard" as const, icon: "⌂" },
-  { href: "/payroll", key: "payroll" as const, icon: "◷" },
+  { href: "/payroll", key: "payroll" as const, icon: "◷", match: "exact" as const },
+  {
+    href: "/payroll/complete",
+    key: "payrollHistory" as const,
+    icon: "◷",
+    match: "prefix" as const,
+  },
   { href: "/employees", key: "employees" as const, icon: "☺" },
   { href: "/reports", key: "reports" as const, icon: "▤" },
   { href: "/company-settings", key: "companySettings" as const, icon: "⚙" },
@@ -23,7 +29,13 @@ const ACCOUNTANT_FIRM_NAV = [
 
 const ACCOUNTANT_CLIENT_NAV = [
   { href: "/dashboard", key: "dashboard" as const, icon: "⌂" },
-  { href: "/payroll", key: "payroll" as const, icon: "◷" },
+  { href: "/payroll", key: "payroll" as const, icon: "◷", match: "exact" as const },
+  {
+    href: "/payroll/complete",
+    key: "payrollHistory" as const,
+    icon: "◷",
+    match: "prefix" as const,
+  },
   { href: "/employees", key: "employees" as const, icon: "☺" },
   { href: "/reports", key: "reports" as const, icon: "▤" },
   { href: "/company-settings", key: "companySettings" as const, icon: "⚙" },
@@ -86,8 +98,11 @@ export function AppSidebar({
       <nav className="app-sidebar-nav">
         {items.map((item) => {
           const hrefPath = item.href.split("?")[0];
+          const matchMode = "match" in item ? item.match : "prefix";
           const active =
-            pathname === hrefPath || pathname.startsWith(`${hrefPath}/`);
+            matchMode === "exact"
+              ? pathname === hrefPath
+              : pathname === hrefPath || pathname.startsWith(`${hrefPath}/`);
           return (
             <Link
               key={`${item.key}-${item.href}`}

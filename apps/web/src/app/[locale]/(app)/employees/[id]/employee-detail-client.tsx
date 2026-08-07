@@ -5,7 +5,19 @@ import { FormEvent, useCallback, useEffect, useState } from "react";
 import { Link } from "@/i18n/navigation";
 import { apiFetch } from "@/lib/auth/fetch";
 import { auditActionLabel } from "@/lib/audit-labels";
+import {
+  DEFAULT_OVERTIME_MULTIPLIER,
+  PRIMARY_PAY_TYPES,
+  normalizeCompensationForPayType,
+  overtimeRateFromHourly,
+  usesCommissionFields,
+  usesHourlyFields,
+  usesPerMileFields,
+  usesPieceFields,
+  usesSalaryFields,
+} from "@/lib/employees/compensation-fields";
 import { PROVINCES } from "@/lib/provinces";
+import { PayType } from "@prisma/client";
 
 type EmployeeNote = {
   id: string;
@@ -62,7 +74,13 @@ type EmployeeDetail = {
   hourlyRate: number | null;
   salaryAmount: number | null;
   commissionRate: number | null;
+  commissionDescription?: string | null;
   pieceRate: number | null;
+  pieceUnitLabel?: string | null;
+  perMileRate?: number | null;
+  defaultRegularHours?: number | null;
+  overtimeMultiplier?: number | null;
+  basePayAmount?: number | null;
   hireDate: string | null;
   terminationDate: string | null;
   emergencyContactName: string | null;
@@ -105,7 +123,6 @@ const TABS = [
   "notes",
   "payrollHistory",
   "history",
-  "auditLog",
 ] as const;
 
 type Tab = (typeof TABS)[number];
@@ -180,27 +197,27 @@ export function EmployeeDetailClient({
   }, [tab, employeeId]);
 
   useEffect(() => {
-    if (tab !== "auditLog") return;
+    if (tab !== "history") return;
+    setFieldHistoryLoading(true);
     setAuditLoading(true);
-    fetch("/api/audit/recent")
-      .then((r) => r.json())
-      .then((data) => {
-        const logs = (data.logs || []).filter(
+    Promise.all([
+      fetch(`/api/employees/${employeeId}/field-history?locale=${encodeURIComponent(locale)}`).then(
+        (r) => r.json(),
+      ),
+      fetch("/api/audit/recent").then((r) => r.json()),
+    ])
+      .then(([historyData, auditData]) => {
+        setFieldHistory(historyData.changes || []);
+        const logs = (auditData.logs || []).filter(
           (log: AuditLogEntry) =>
             log.entityType === "Employee" && log.entityId === employeeId,
         );
         setAuditLogs(logs);
       })
-      .finally(() => setAuditLoading(false));
-  }, [tab, employeeId]);
-
-  useEffect(() => {
-    if (tab !== "history") return;
-    setFieldHistoryLoading(true);
-    fetch(`/api/employees/${employeeId}/field-history?locale=${encodeURIComponent(locale)}`)
-      .then((r) => r.json())
-      .then((data) => setFieldHistory(data.changes || []))
-      .finally(() => setFieldHistoryLoading(false));
+      .finally(() => {
+        setFieldHistoryLoading(false);
+        setAuditLoading(false);
+      });
   }, [tab, employeeId, locale]);
 
   async function save(patch: Record<string, unknown>) {
@@ -560,13 +577,20 @@ export function EmployeeDetailClient({
           className="card stack"
           onSubmit={(e) => {
             e.preventDefault();
-            save({
-              payType: employee.payType,
+            const normalized = normalizeCompensationForPayType({
+              payType: employee.payType as PayType,
               hourlyRate: employee.hourlyRate,
               salaryAmount: employee.salaryAmount,
               commissionRate: employee.commissionRate,
+              commissionDescription: employee.commissionDescription,
               pieceRate: employee.pieceRate,
+              pieceUnitLabel: employee.pieceUnitLabel,
+              perMileRate: employee.perMileRate,
+              defaultRegularHours: employee.defaultRegularHours,
+              overtimeMultiplier: employee.overtimeMultiplier,
+              basePayAmount: employee.basePayAmount,
             });
+            save(normalized);
           }}
         >
           <h2>{t("tabs.compensation")}</h2>
@@ -574,51 +598,172 @@ export function EmployeeDetailClient({
             {t("payType")}
             <select
               value={employee.payType}
-              onChange={(e) => updateField("payType", e.target.value)}
+              onChange={(e) => {
+                const nextType = e.target.value as PayType;
+                const cleared = normalizeCompensationForPayType({
+                  payType: nextType,
+                  hourlyRate: null,
+                  salaryAmount: null,
+                  commissionRate: null,
+                  pieceRate: null,
+                  perMileRate: null,
+                  defaultRegularHours: nextType === PayType.HOURLY ? 40 : null,
+                  overtimeMultiplier:
+                    nextType === PayType.HOURLY ? DEFAULT_OVERTIME_MULTIPLIER : null,
+                });
+                setEmployee((prev) => (prev ? { ...prev, ...cleared } : prev));
+              }}
             >
-              {(["HOURLY", "SALARY", "COMMISSION", "PIECEWORK"] as const).map((v) => (
+              {PRIMARY_PAY_TYPES.map((v) => (
                 <option key={v} value={v}>
                   {tOptions(`payType.${v}` as "payType.HOURLY")}
                 </option>
               ))}
             </select>
           </label>
-          <label>
-            {t("hourlyRate")}
-            <input
-              type="number"
-              min="0"
-              step="0.01"
-              value={employee.hourlyRate ?? ""}
-              onChange={(e) =>
-                updateField("hourlyRate", e.target.value ? parseFloat(e.target.value) : null)
-              }
-            />
-          </label>
-          <label>
-            {t("salaryAmount")}
-            <input
-              type="number"
-              min="0"
-              step="0.01"
-              value={employee.salaryAmount ?? ""}
-              onChange={(e) =>
-                updateField("salaryAmount", e.target.value ? parseFloat(e.target.value) : null)
-              }
-            />
-          </label>
-          <label>
-            {t("pieceRate")}
-            <input
-              type="number"
-              min="0"
-              step="0.01"
-              value={employee.pieceRate ?? ""}
-              onChange={(e) =>
-                updateField("pieceRate", e.target.value ? parseFloat(e.target.value) : null)
-              }
-            />
-          </label>
+          {usesHourlyFields(employee.payType) ? (
+            <>
+              <label>
+                {t("hourlyRate")}
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={employee.hourlyRate ?? ""}
+                  onChange={(e) => {
+                    const hourlyRate = e.target.value ? parseFloat(e.target.value) : null;
+                    const overtimeMultiplier =
+                      employee.overtimeMultiplier ?? DEFAULT_OVERTIME_MULTIPLIER;
+                    setEmployee((prev) =>
+                      prev
+                        ? {
+                            ...prev,
+                            hourlyRate,
+                            overtimeMultiplier,
+                          }
+                        : prev,
+                    );
+                  }}
+                />
+              </label>
+              <label>
+                {t("overtimeRate")}
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={
+                    overtimeRateFromHourly(
+                      employee.hourlyRate,
+                      employee.overtimeMultiplier ?? DEFAULT_OVERTIME_MULTIPLIER,
+                    ) ?? ""
+                  }
+                  onChange={(e) => {
+                    const ot = e.target.value ? parseFloat(e.target.value) : null;
+                    const hourly = employee.hourlyRate;
+                    if (ot != null && hourly != null && hourly > 0) {
+                      updateField(
+                        "overtimeMultiplier",
+                        Math.round((ot / hourly) * 1000) / 1000,
+                      );
+                    }
+                  }}
+                />
+                <span className="field-hint">{t("overtimeRateHint")}</span>
+              </label>
+              <label>
+                {t("defaultRegularHours")}
+                <input
+                  type="number"
+                  min="0"
+                  step="0.25"
+                  value={employee.defaultRegularHours ?? ""}
+                  onChange={(e) =>
+                    updateField(
+                      "defaultRegularHours",
+                      e.target.value ? parseFloat(e.target.value) : null,
+                    )
+                  }
+                />
+              </label>
+            </>
+          ) : null}
+          {usesSalaryFields(employee.payType) ? (
+            <label>
+              {t("salaryAmount")}
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                value={employee.salaryAmount ?? ""}
+                onChange={(e) =>
+                  updateField("salaryAmount", e.target.value ? parseFloat(e.target.value) : null)
+                }
+              />
+            </label>
+          ) : null}
+          {usesCommissionFields(employee.payType) ? (
+            <>
+              <label>
+                {t("commissionRate")}
+                <input
+                  type="number"
+                  min="0"
+                  step="0.0001"
+                  value={employee.commissionRate ?? ""}
+                  onChange={(e) =>
+                    updateField(
+                      "commissionRate",
+                      e.target.value ? parseFloat(e.target.value) : null,
+                    )
+                  }
+                />
+              </label>
+              <label>
+                {t("basePayAmount")}
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={employee.basePayAmount ?? ""}
+                  onChange={(e) =>
+                    updateField(
+                      "basePayAmount",
+                      e.target.value ? parseFloat(e.target.value) : null,
+                    )
+                  }
+                />
+              </label>
+            </>
+          ) : null}
+          {usesPerMileFields(employee.payType) ? (
+            <label>
+              {t("perMileRate")}
+              <input
+                type="number"
+                min="0"
+                step="0.0001"
+                value={employee.perMileRate ?? ""}
+                onChange={(e) =>
+                  updateField("perMileRate", e.target.value ? parseFloat(e.target.value) : null)
+                }
+              />
+            </label>
+          ) : null}
+          {usesPieceFields(employee.payType) ? (
+            <label>
+              {t("pieceRate")}
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                value={employee.pieceRate ?? ""}
+                onChange={(e) =>
+                  updateField("pieceRate", e.target.value ? parseFloat(e.target.value) : null)
+                }
+              />
+            </label>
+          ) : null}
           <button type="submit" className="button-primary" disabled={saving}>
             {t("save")}
           </button>
@@ -986,48 +1131,36 @@ export function EmployeeDetailClient({
         <section className="card stack">
           <h2>{t("tabs.history")}</h2>
           <p className="muted">{t("historyHelp")}</p>
-          {fieldHistoryLoading ? (
+          {fieldHistoryLoading || auditLoading ? (
             <p className="muted">{t("loading")}</p>
-          ) : fieldHistory.length === 0 ? (
+          ) : fieldHistory.length === 0 && auditLogs.length === 0 ? (
             <p className="muted">{t("noFieldHistory")}</p>
           ) : (
             <ul className="timeline">
-              {fieldHistory.map((change) => (
-                <li key={change.id} className="timeline-item">
-                  <span className="timeline-dot" aria-hidden />
-                  <div>
-                    <strong>{change.summary}</strong>
-                    <p className="timeline-meta muted">
-                      {change.fieldLabel}
-                      {" · "}
-                      {formatDate(change.createdAt, locale)}
-                    </p>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      )}
-
-      {tab === "auditLog" && (
-        <section className="card stack">
-          <h2>{t("tabs.auditLog")}</h2>
-          {auditLoading ? (
-            <p className="muted">{t("loading")}</p>
-          ) : auditLogs.length === 0 ? (
-            <p className="muted">{t("noAudit")}</p>
-          ) : (
-            <ul className="timeline">
-              {auditLogs.map((log) => (
-                <li key={log.id} className="timeline-item">
-                  <span className="timeline-dot" aria-hidden />
-                  <div>
-                    <strong>{auditActionLabel(log.action)}</strong>
-                    <p className="timeline-meta muted">{formatDate(log.createdAt, locale)}</p>
-                  </div>
-                </li>
-              ))}
+              {[
+                ...fieldHistory.map((change) => ({
+                  id: `field-${change.id}`,
+                  at: change.createdAt,
+                  title: change.summary,
+                  meta: `${change.fieldLabel}${change.actorName ? ` · ${change.actorName}` : ""} · ${formatDate(change.createdAt, locale)}`,
+                })),
+                ...auditLogs.map((log) => ({
+                  id: `audit-${log.id}`,
+                  at: log.createdAt,
+                  title: auditActionLabel(log.action),
+                  meta: formatDate(log.createdAt, locale),
+                })),
+              ]
+                .sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime())
+                .map((entry) => (
+                  <li key={entry.id} className="timeline-item">
+                    <span className="timeline-dot" aria-hidden />
+                    <div>
+                      <strong>{entry.title}</strong>
+                      <p className="timeline-meta muted">{entry.meta}</p>
+                    </div>
+                  </li>
+                ))}
             </ul>
           )}
         </section>

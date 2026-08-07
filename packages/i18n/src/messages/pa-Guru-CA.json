@@ -5,15 +5,15 @@
     "company": "FigureTax"
   },
   "nav": {
-    "dashboard": "Dashboard",
-    "employees": "Employees",
-    "payroll": "Payroll",
-    "companySettings": "Company",
-    "settings": "Settings",
+    "dashboard": "ਡੈਸ਼ਬੋਰਡ",
+    "employees": "ਕਰਮਚਾਰੀ",
+    "payroll": "ਪੇਰੋਲ",
+    "companySettings": "ਕੰਪਨੀ",
+    "settings": "ਸੈਟਿੰਗਾਂ",
     "organizationSettings": "Firm Settings",
     "clients": "Clients",
     "payrollQueue": "Payroll Queue",
-    "reports": "Reports",
+    "reports": "ਰਿਪੋਰਟਾਂ",
     "health": "Health",
     "mainNav": "Main navigation",
     "firmPortal": "Accountant Portal",
@@ -36,7 +36,8 @@
     "switchClient": "Switch Client",
     "currentClient": "Current Client",
     "search": "Search",
-    "searchComingSoon": "Search — Coming in Sprint 3"
+    "searchComingSoon": "Search — Coming in Sprint 3",
+    "payrollHistory": "ਪੇਰੋਲ ਇਤਿਹਾਸ"
   },
   "auth": {
     "login": "ਲਾਗਇਨ",
@@ -259,17 +260,17 @@
     "viewFullAudit": "View reports & audit log",
     "saveFailed": "Unable to save company settings.",
     "tabs": {
-      "profile": "Company profile",
-      "general": "Company profile",
-      "taxAccounts": "Tax accounts",
+      "profile": "ਕੰਪਨੀ ਪ੍ਰੋਫਾਈਲ",
+      "general": "ਕੰਪਨੀ ਪ੍ਰੋਫਾਈਲ",
+      "taxAccounts": "ਟੈਕਸ ਖਾਤੇ",
       "branding": "ਬ੍ਰੈਂਡਿੰਗ",
-      "payrollSettings": "Payroll settings",
-      "payrollConfig": "Payroll configuration",
+      "payrollSettings": "ਪੇਰੋਲ ਸੈਟਿੰਗਾਂ",
+      "payrollConfig": "ਪੇਰੋਲ ਸੰਰਚਨਾ",
       "usersAccess": "ਉਪਭਾਗਤਾ ਅਤੇ ਪਹੁੰਚ",
       "accountantAccess": "ਲੇਖਾਕਾਰ ਪਹੁੰਚ",
-      "documents": "Documents",
-      "auditLog": "Audit log",
-      "payGroups": "Pay groups"
+      "documents": "ਦਸਤਾਵੇਜ਼",
+      "auditLog": "ਆਡਿਟ ਲਾਗ",
+      "payGroups": "ਪੇ ਗਰੁੱਪ"
     },
     "onboardingLightSubtitle": "Step-by-step setup so deductions and pay dates are right from day one.",
     "payrollDefaultsHelp": "Set how often you pay, and how statutory deductions work for this company.",
@@ -505,7 +506,8 @@
     "resultCount": "{count} ਕਰਮਚਾਰੀ",
     "checklistAddEmployee": "ਵਤਨ, ਪੰਜੀ ਅਤੇ ਕਰ ਵਿਵਰਣ ਨਾਲ ਕਰਮਚਾਰੀ ਪ੍ਰੋਫ਼ਾਇਲ ਸ਼ਾਮਲ ਕਰੋ",
     "checklistCompensation": "ਪੇ ਕੀਅਿਆਂ, ਦਰਾਂ ਅਤੇ ਬੈਂਕਿਂਗ ਸੁਧਾਰਾ ਪੁੱਸ਼ਿਆਂ ਤੀ ਪੁੱਸਿਤੀ ਕਰੋ",
-    "checklistRunPayroll": "ਕਰਮਚਾਰੀ ਤਿਆਰ ਹੋਣ ਤੇ ਆਪਣੀ ਪਹਯਾਂ ਪੇਰੋਲ ਚਲਾਓ"
+    "checklistRunPayroll": "ਕਰਮਚਾਰੀ ਤਿਆਰ ਹੋਣ ਤੇ ਆਪਣੀ ਪਹਯਾਂ ਪੇਰੋਲ ਚਲਾਓ",
+    "actionsMenu": "ਕਾਰਵਾਈਆਂ"
   },
   "employeeWizard": {
     "title": "ਕਰਮਚਾਰੀ ਜੋੜੋ",
@@ -581,7 +583,12 @@
     "payGroupNone": "No pay group yet",
     "payGroupHint": "Create groups under Company → Pay groups.",
     "itemsHelp": "Select income, deduction, and benefit items from the company item library.",
-    "itemsEmpty": "No custom items yet. Add them under Company → Payroll configuration."
+    "itemsEmpty": "No custom items yet. Add them under Company → Payroll configuration.",
+    "overtimeRate": "ਓਵਰਟਾਈਮ ਰੇਟ",
+    "overtimeRateHint": "ਮੂਲ ਰੂਪ ਵਿੱਚ ਘੰਟਾ ਰੇਟ × 1.5。 ਸੂਬਾਈ ਜਾਂ CBA ਨਿਯਮਾਂ ਲਈ ਸੋਧਯੋਗ。",
+    "commissionRate": "ਕਮਿਸ਼ਨ ਰੇਟ",
+    "basePayAmount": "ਮੂਲ ਤਨਖਾਹ ਰਕਮ",
+    "pieceRate": "ਪੀਸ ਰੇਟ"
   },
   "employeeDetail": {
     "loading": "ਕਰਮਚਾਰੀ ਲੋਡ ਹੋ ਰਿਹਾ ਹੈ…",
@@ -602,9 +609,9 @@
     "province": "ਸੂਬਾ",
     "position": "ਅਹੁਦਾ",
     "employmentType": "ਰੁਜ਼ਗਾਰ ਕਿਸਮ",
-    "payGroup": "Pay group",
-    "payGroupNone": "No pay group yet",
-    "payGroupHint": "Create groups under Company → Pay groups. Payroll runs only include employees in the selected group.",
+    "payGroup": "ਪੇ ਗਰੁੱਪ",
+    "payGroupNone": "ਹਾਲੇ ਕੋਈ ਪੇ ਗਰੁੱਪ ਨਹੀਂ",
+    "payGroupHint": "ਕੰਪਨੀ → ਪੇ ਗਰੁੱਪ ਹੇਠਾਂ ਗਰੁੱਪ ਬਣਾਓ。",
     "hireDate": "ਨੌਕਰੀ ਦੀ ਤਾਰੀਖ",
     "payType": "ਤਨਖਾਹ ਕਿਸਮ",
     "hourlyRate": "ਘੰਟਾ ਰੇਟ",
@@ -646,7 +653,7 @@
       "payrollHistory": "ਪੇਰੋਲ ਇਤਿਹਾਸ",
       "auditLog": "ਆਡਿਟ ਲਾਗ",
       "status": "ਸਥਿਤੀ",
-      "history": "History"
+      "history": "ਇਤਿਹਾਸ"
     },
     "revealSin": "SIN ਦਿਖਾਓ",
     "revealBank": "ਖਾਤਾ ਦਿਖਾਓ",
@@ -661,8 +668,14 @@
     "noPayrollHistory": "ਇਸ ਕਰਮਚਾਰੀ ਲਈ ਅਜੇ ਕੋਈ ਪੇਰੋਲ ਇਤਿਹਾਸ ਨਹੀਂ।",
     "noAudit": "ਇਸ ਕਰਮਚਾਰੀ ਲਈ ਅਜੇ ਕੋਈ ਆਡਿਟ ਘਟਨਾ ਨਹੀਂ।",
     "enginePending": "ਪੇਰੋਲ ਇੰਜਣ ਤੋਂ ਬਾਅਦ ਉਪਲਬਧ",
-    "historyHelp": "Field-level changes to pay, tax, banking, vacation, and status for this employee.",
-    "noFieldHistory": "No field changes recorded yet. Changes will be logged going forward."
+    "historyHelp": "ਇਸ ਕਰਮਚਾਰੀ ਲਈ ਖੇਤਰ ਤਬਦੀਲੀਆਂ ਅਤੇ ਜੀਵਨਚੱਕਰ ਘਟਨਾਵਾਂ ਇੱਕ ਕਾਲਕ੍ਰਮਿਕ ਫੀਡ ਵਿੱਚ。",
+    "noFieldHistory": "No field changes recorded yet. Changes will be logged going forward.",
+    "overtimeRate": "ਓਵਰਟਾਈਮ ਰੇਟ",
+    "overtimeRateHint": "ਮੂਲ ਰੂਪ ਵਿੱਚ ਘੰਟਾ ਰੇਟ × 1.5。 ਸੂਬਾਈ ਜਾਂ CBA ਨਿਯਮਾਂ ਲਈ ਸੋਧਯੋਗ。",
+    "commissionRate": "ਕਮਿਸ਼ਨ ਰੇਟ",
+    "basePayAmount": "ਮੂਲ ਤਨਖਾਹ ਰਕਮ",
+    "perMileRate": "ਪ੍ਰਤੀ ਮੀਲ ਰੇਟ",
+    "defaultRegularHours": "ਮੂਲ ਨਿਯਮਤ ਘੰਟੇ"
   },
   "payrollWorkflow": {
     "title": "ਪੇਰੋਲ",
@@ -859,7 +872,11 @@
     "deleteDraft": "Delete draft",
     "deleteConfirm": "Delete this draft payroll? This cannot be undone.",
     "deleteSuccess": "Draft payroll deleted.",
-    "deleteFailed": "Unable to delete this payroll."
+    "deleteFailed": "Unable to delete this payroll.",
+    "historyPageTitle": "ਪੇਰੋਲ ਇਤਿਹਾਸ",
+    "historyPageSubtitle": "ਡਰਾਫਟ ਖੋਲ੍ਹ ਕੇ ਤਨਖਾਹ ਦਾਖਲ ਕਰਨਾ ਜਾਰੀ ਰੱਖੋ。",
+    "runPayroll": "ਪੇਰੋਲ ਚਲਾਓ",
+    "resumeDraft": "ਜਾਰੀ ਰੱਖੋ / ਸੋਧੋ"
   },
   "reports": {
     "title": "ਰਿਪੋਰਟਾਂ",
@@ -893,7 +910,7 @@
       },
       "pd7a": {
         "title": "PD7A",
-        "description": "Statement of account for current source deductions."
+        "description": "CRA remittance estimate (PD7A) — Sprint 3 ਇੰਜਣ ਤੱਕ ਸਿਰਫ਼ ਮਾਰਗਦਰਸ਼ਨ。"
       },
       "roeHistory": {
         "title": "ROE ਇਤਿਹਾਸ",
@@ -951,7 +968,11 @@
     "totalRemittanceEst": "Total remittance (est.)",
     "cppEstLabel": "CPP EE+ER (est.)",
     "eiEstLabel": "EI EE+ER (est.)",
-    "taxEstLabel": "Tax (est.)"
+    "taxEstLabel": "Tax (est.)",
+    "comingSoonTitle": "ਸਪ੍ਰਿੰਟ 3 ਵਿੱਚ ਆ ਰਿਹਾ ਹੈ",
+    "comingSoonHelp": "ਇਹ ਰਿਪੋਰਟਾਂ ਅਗਲੀ ਕਤਾਰ ਵਿੱਚ ਹਨ。",
+    "auditLogLinkHelp": "ਕੰਪਨੀ ਆਡਿਟ ਘਟਨਾਵਾਂ ਕੰਪਨੀ ਸੈਟਿੰਗਾਂ ਵਿੱਚ ਇੱਕ ਥਾਂ ਤੇ ਹਨ。",
+    "openCompanyAuditLog": "ਕੰਪਨੀ ਆਡਿਟ ਲਾਗ ਖੋਲ੍ਹੋ"
   },
   "branding": {
     "title": "ਬ੍ਰਾਂਡਿੰਗ",
@@ -1025,7 +1046,8 @@
     "autopilotOn": "On",
     "autopilotHint": "Schedule only in Sprint 2 — runs {count} days before pay date. Execution comes later.",
     "advancedSettings": "Advanced settings",
-    "payrollSettingsLink": "Payroll settings"
+    "payrollSettingsLink": "Payroll settings",
+    "payrollHistoryLink": "ਪੇਰੋਲ ਇਤਿਹਾਸ"
   },
   "options": {
     "freqWeekly": "ਹਫ਼ਤਾਵਾਰੀ",

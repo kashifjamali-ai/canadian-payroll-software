@@ -36,7 +36,8 @@
     "backToAccountantPortal": "Return to Firm",
     "skipToContent": "Skip to main content",
     "search": "Search",
-    "searchComingSoon": "Search — Coming in Sprint 3"
+    "searchComingSoon": "Search — Coming in Sprint 3",
+    "payrollHistory": "Payroll history"
   },
   "common": {
     "close": "Close",
@@ -512,7 +513,8 @@
     "resultCount": "{count} employees",
     "checklistAddEmployee": "Add employee profiles with compensation and tax details",
     "checklistCompensation": "Confirm pay types, rates, and banking information",
-    "checklistRunPayroll": "Run your first payroll when employees are ready"
+    "checklistRunPayroll": "Run your first payroll when employees are ready",
+    "actionsMenu": "Actions"
   },
   "employeeWizard": {
     "title": "Add employee",
@@ -588,7 +590,12 @@
     "payGroupNone": "No pay group yet",
     "payGroupHint": "Create groups under Company → Pay groups.",
     "itemsHelp": "Select income, deduction, and benefit items from the company item library.",
-    "itemsEmpty": "No custom items yet. Add them under Company → Payroll configuration."
+    "itemsEmpty": "No custom items yet. Add them under Company → Payroll configuration.",
+    "overtimeRate": "Overtime rate",
+    "overtimeRateHint": "Defaults to 1.5x hourly rate (Saskatchewan baseline). Editable for provincial or CBA rules.",
+    "commissionRate": "Commission rate",
+    "basePayAmount": "Base pay amount",
+    "pieceRate": "Piece rate"
   },
   "employeeDetail": {
     "loading": "Loading employee…",
@@ -668,8 +675,14 @@
     "noPayrollHistory": "No payroll history for this employee yet.",
     "noAudit": "No audit events for this employee yet.",
     "enginePending": "Available after payroll engine",
-    "historyHelp": "Field-level changes to pay, tax, banking, vacation, and status for this employee.",
-    "noFieldHistory": "No field changes recorded yet. Changes will be logged going forward."
+    "historyHelp": "Field changes and lifecycle events for this employee in one chronological feed.",
+    "noFieldHistory": "No field changes recorded yet. Changes will be logged going forward.",
+    "overtimeRate": "Overtime rate",
+    "overtimeRateHint": "Defaults to 1.5x hourly rate (Saskatchewan baseline). Editable for provincial or CBA rules.",
+    "commissionRate": "Commission rate",
+    "basePayAmount": "Base pay amount",
+    "perMileRate": "Per mile rate",
+    "defaultRegularHours": "Default regular hours"
   },
   "payrollWorkflow": {
     "title": "Payroll",
@@ -866,7 +879,11 @@
     "clone": "Clone",
     "adjustment": "Adjustment",
     "clonePlaceholder": "Clone is not available for this payroll.",
-    "adjustmentPlaceholder": "Adjustments require a completed payroll with correction workflow."
+    "adjustmentPlaceholder": "Adjustments require a completed payroll with correction workflow.",
+    "historyPageTitle": "Payroll history",
+    "historyPageSubtitle": "Open drafts to continue entering pay. Approved payrolls stay locked — void them when a correction is needed.",
+    "runPayroll": "Run payroll",
+    "resumeDraft": "Resume / Edit"
   },
   "reports": {
     "title": "Reports",
@@ -900,7 +917,7 @@
       },
       "pd7a": {
         "title": "PD7A",
-        "description": "Statement of account for current source deductions."
+        "description": "CRA remittance estimate (PD7A) for current source deductions — guidance only until the Sprint 3 engine."
       },
       "roeHistory": {
         "title": "ROE History",
@@ -958,7 +975,11 @@
     "totalRemittanceEst": "Total remittance (est.)",
     "cppEstLabel": "CPP EE+ER (est.)",
     "eiEstLabel": "EI EE+ER (est.)",
-    "taxEstLabel": "Tax (est.)"
+    "taxEstLabel": "Tax (est.)",
+    "comingSoonTitle": "Coming in Sprint 3",
+    "comingSoonHelp": "These reports are planned next. Available reports appear above.",
+    "auditLogLinkHelp": "Company audit events live in one place under Company settings.",
+    "openCompanyAuditLog": "Open company audit log"
   },
   "branding": {
     "title": "Branding",
@@ -1032,7 +1053,8 @@
     "autopilotOn": "On",
     "autopilotHint": "Schedule only in Sprint 2 — runs {count} days before pay date. Execution comes later.",
     "advancedSettings": "Advanced settings",
-    "payrollSettingsLink": "Payroll settings"
+    "payrollSettingsLink": "Payroll settings",
+    "payrollHistoryLink": "Payroll history"
   },
   "options": {
     "freqWeekly": "Weekly",

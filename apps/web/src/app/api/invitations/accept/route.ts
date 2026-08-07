@@ -4,6 +4,7 @@ import { requireCsrf, requireApiUser } from "@/lib/api-guard";
 import { jsonError, jsonOk } from "@/lib/api";
 import { recordActivity } from "@/lib/activity";
 import { sha256 } from "@/lib/auth/crypto";
+import { rateLimit } from "@/lib/auth/rate-limit";
 import { requestMeta } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 
@@ -18,6 +19,12 @@ function parseClientIds(value: unknown): string[] {
 
 export async function GET(request: Request) {
   const url = new URL(request.url);
+  const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+  const limited = rateLimit(`invite-accept-get:${ip}`, 30, 15 * 60 * 1000);
+  if (!limited.ok) {
+    return jsonError("Too many attempts. Try again later.", 429);
+  }
+
   const parsed = acceptGetSchema.safeParse({ token: url.searchParams.get("token") });
   if (!parsed.success) {
     return jsonError("Invalid token.");
@@ -71,6 +78,16 @@ export async function POST(request: Request) {
 
   const { error, session } = await requireApiUser();
   if (error) return error;
+
+  const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+  const limited = rateLimit(
+    `invite-accept-post:${session!.user.id}:${ip}`,
+    10,
+    15 * 60 * 1000,
+  );
+  if (!limited.ok) {
+    return jsonError("Too many attempts. Try again later.", 429);
+  }
 
   const body = await request.json().catch(() => null);
   const parsed = acceptPostSchema.safeParse(body);

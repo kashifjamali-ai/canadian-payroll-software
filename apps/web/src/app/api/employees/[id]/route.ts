@@ -7,6 +7,7 @@ import { recordActivity } from "@/lib/activity";
 import { requestMeta } from "@/lib/auth/session";
 import { encryptBankAccount, maskAccount } from "@/lib/canada/banking";
 import { maskSin } from "@/lib/canada/sin";
+import { normalizeCompensationForPayType } from "@/lib/employees/compensation-fields";
 import {
   recordEmployeeFieldChanges,
   snapshotFromEmployee,
@@ -56,7 +57,14 @@ const patchSchema = z.object({
   hourlyRate: z.number().min(0).optional().nullable(),
   salaryAmount: z.number().min(0).optional().nullable(),
   commissionRate: z.number().min(0).optional().nullable(),
+  commissionDescription: z.string().trim().max(200).optional().nullable(),
   pieceRate: z.number().min(0).optional().nullable(),
+  pieceUnitLabel: z.string().trim().max(40).optional().nullable(),
+  perMileRate: z.number().min(0).optional().nullable(),
+  defaultRegularHours: z.number().min(0).optional().nullable(),
+  overtimeMultiplier: z.number().min(1).optional().nullable(),
+  overtimeEligible: z.boolean().optional().nullable(),
+  basePayAmount: z.number().min(0).optional().nullable(),
   hireDate: z.string().datetime().optional().nullable(),
   terminationDate: z.string().datetime().optional().nullable(),
   emergencyContactName: z.string().trim().max(120).optional().nullable(),
@@ -115,6 +123,106 @@ export async function PATCH(request: Request, context: RouteContext) {
     if (!owned) return jsonError("Invalid pay group.");
   }
 
+  const payTypeChanging = data.payType !== undefined;
+  const compensationTouching =
+    payTypeChanging ||
+    data.hourlyRate !== undefined ||
+    data.salaryAmount !== undefined ||
+    data.commissionRate !== undefined ||
+    data.pieceRate !== undefined ||
+    data.perMileRate !== undefined ||
+    data.defaultRegularHours !== undefined ||
+    data.overtimeMultiplier !== undefined ||
+    data.basePayAmount !== undefined;
+
+  const normalizedCompensation = compensationTouching
+    ? normalizeCompensationForPayType({
+        payType: data.payType ?? existing.payType,
+        hourlyRate:
+          data.hourlyRate !== undefined
+            ? data.hourlyRate
+            : payTypeChanging
+              ? null
+              : existing.hourlyRate
+                ? Number(existing.hourlyRate)
+                : null,
+        salaryAmount:
+          data.salaryAmount !== undefined
+            ? data.salaryAmount
+            : payTypeChanging
+              ? null
+              : existing.salaryAmount
+                ? Number(existing.salaryAmount)
+                : null,
+        commissionRate:
+          data.commissionRate !== undefined
+            ? data.commissionRate
+            : payTypeChanging
+              ? null
+              : existing.commissionRate
+                ? Number(existing.commissionRate)
+                : null,
+        commissionDescription:
+          data.commissionDescription !== undefined
+            ? data.commissionDescription
+            : payTypeChanging
+              ? null
+              : existing.commissionDescription,
+        pieceRate:
+          data.pieceRate !== undefined
+            ? data.pieceRate
+            : payTypeChanging
+              ? null
+              : existing.pieceRate
+                ? Number(existing.pieceRate)
+                : null,
+        pieceUnitLabel:
+          data.pieceUnitLabel !== undefined
+            ? data.pieceUnitLabel
+            : payTypeChanging
+              ? null
+              : existing.pieceUnitLabel,
+        perMileRate:
+          data.perMileRate !== undefined
+            ? data.perMileRate
+            : payTypeChanging
+              ? null
+              : existing.perMileRate
+                ? Number(existing.perMileRate)
+                : null,
+        defaultRegularHours:
+          data.defaultRegularHours !== undefined
+            ? data.defaultRegularHours
+            : payTypeChanging
+              ? null
+              : existing.defaultRegularHours
+                ? Number(existing.defaultRegularHours)
+                : null,
+        overtimeMultiplier:
+          data.overtimeMultiplier !== undefined
+            ? data.overtimeMultiplier
+            : payTypeChanging
+              ? null
+              : existing.overtimeMultiplier
+                ? Number(existing.overtimeMultiplier)
+                : null,
+        overtimeEligible:
+          data.overtimeEligible !== undefined
+            ? data.overtimeEligible
+            : payTypeChanging
+              ? null
+              : existing.overtimeEligible,
+        basePayAmount:
+          data.basePayAmount !== undefined
+            ? data.basePayAmount
+            : payTypeChanging
+              ? null
+              : existing.basePayAmount
+                ? Number(existing.basePayAmount)
+                : null,
+      })
+    : null;
+
   await prisma.employee.update({
     where: { id },
     data: {
@@ -130,11 +238,28 @@ export async function PATCH(request: Request, context: RouteContext) {
       postalCode: data.postalCode,
       positionTitle: data.positionTitle,
       employmentType: data.employmentType,
-      payType: data.payType,
-      hourlyRate: data.hourlyRate,
-      salaryAmount: data.salaryAmount,
-      commissionRate: data.commissionRate,
-      pieceRate: data.pieceRate,
+      ...(normalizedCompensation
+        ? {
+            payType: normalizedCompensation.payType,
+            hourlyRate: normalizedCompensation.hourlyRate,
+            salaryAmount: normalizedCompensation.salaryAmount,
+            commissionRate: normalizedCompensation.commissionRate,
+            commissionDescription: normalizedCompensation.commissionDescription,
+            pieceRate: normalizedCompensation.pieceRate,
+            pieceUnitLabel: normalizedCompensation.pieceUnitLabel,
+            perMileRate: normalizedCompensation.perMileRate,
+            defaultRegularHours: normalizedCompensation.defaultRegularHours,
+            overtimeMultiplier: normalizedCompensation.overtimeMultiplier,
+            overtimeEligible: normalizedCompensation.overtimeEligible ?? undefined,
+            basePayAmount: normalizedCompensation.basePayAmount,
+          }
+        : {
+            payType: data.payType,
+            hourlyRate: data.hourlyRate,
+            salaryAmount: data.salaryAmount,
+            commissionRate: data.commissionRate,
+            pieceRate: data.pieceRate,
+          }),
       hireDate: data.hireDate ? new Date(data.hireDate) : undefined,
       terminationDate: data.terminationDate ? new Date(data.terminationDate) : undefined,
       emergencyContactName: data.emergencyContactName,

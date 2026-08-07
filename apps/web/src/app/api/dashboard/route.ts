@@ -133,6 +133,7 @@ export async function GET() {
     paidRunsThisMonth,
     recentPayrollRuns,
     recentEmployeeChanges,
+    payrollFoundation,
   ] = await Promise.all([
     prisma.employee.count({
       where: { companyId, status: EmployeeStatus.ACTIVE, isDraft: false },
@@ -205,6 +206,10 @@ export async function GET() {
       orderBy: { createdAt: "desc" },
       take: 8,
     }),
+    prisma.companyPayrollFoundation.findUnique({
+      where: { companyId },
+      select: { autoRunEnabled: true, autoRunDaysBefore: true, remitterType: true },
+    }),
   ]);
 
   const totalPayrollThisMonth = paidRunsThisMonth.reduce(
@@ -257,6 +262,8 @@ export async function GET() {
     totalPayrollThisMonth,
     craRemittanceDue: nextCraFiling?.dueDate?.toISOString() ?? null,
     craRemittanceDueDate: nextCraFiling?.dueDate?.toISOString() ?? null,
+    autoRunEnabled: Boolean(payrollFoundation?.autoRunEnabled),
+    autoRunDaysBefore: payrollFoundation?.autoRunDaysBefore ?? 2,
     outstandingTasks,
     pendingInvitationCount,
     nextPayDate: nextPayDate?.toISOString() ?? null,

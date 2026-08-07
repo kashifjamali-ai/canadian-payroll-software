@@ -1,14 +1,33 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import { useSearchParams } from "next/navigation";
 import { Link, useRouter } from "@/i18n/navigation";
 import { apiFetch } from "@/lib/auth/fetch";
 import { canStoreSin, sinNeedsYearEndVerification } from "@/lib/canada/sin";
+import {
+  DEFAULT_OVERTIME_MULTIPLIER,
+  PRIMARY_PAY_TYPES,
+  normalizeCompensationForPayType,
+  overtimeRateFromHourly,
+  usesCommissionFields,
+  usesHourlyFields,
+  usesPerMileFields,
+  usesPieceFields,
+  usesSalaryFields,
+} from "@/lib/employees/compensation-fields";
 import { mergePayCodeCatalog } from "@/lib/payroll/pay-codes";
 import { PROVINCES } from "@/lib/provinces";
 import { PageHeader } from "@/components/shell/page-header";
+import { PayType } from "@prisma/client";
 
 const STEPS = [
   "personal",
@@ -189,6 +208,35 @@ export function EmployeeWizardClient({ resumeId }: { resumeId?: string }) {
     setForm((prev) => ({ ...prev, [key]: value }));
   }
 
+  function setPayType(nextType: string) {
+    const payType = (PRIMARY_PAY_TYPES as readonly string[]).includes(nextType)
+      ? (nextType as PayType)
+      : PayType.HOURLY;
+    const cleared = normalizeCompensationForPayType({
+      payType,
+      hourlyRate: null,
+      salaryAmount: null,
+      commissionRate: null,
+      pieceRate: null,
+      perMileRate: null,
+      basePayAmount: null,
+      defaultRegularHours: payType === PayType.HOURLY ? 40 : null,
+      overtimeMultiplier: payType === PayType.HOURLY ? DEFAULT_OVERTIME_MULTIPLIER : null,
+    });
+    setForm((prev) => ({
+      ...prev,
+      payType: cleared.payType,
+      hourlyRate: cleared.hourlyRate ?? "",
+      salaryAmount: cleared.salaryAmount ?? "",
+      commissionRate: cleared.commissionRate ?? "",
+      pieceRate: cleared.pieceRate ?? "",
+      perMileRate: cleared.perMileRate ?? "",
+      basePayAmount: cleared.basePayAmount ?? "",
+      defaultRegularHours: cleared.defaultRegularHours ?? "",
+      overtimeMultiplier: cleared.overtimeMultiplier ?? "",
+    }));
+  }
+
   function buildStepPayload(step: Step): Record<string, unknown> {
     switch (step) {
       case "personal":
@@ -226,18 +274,41 @@ export function EmployeeWizardClient({ resumeId }: { resumeId?: string }) {
             ? form.selectedPayCodes.map(String)
             : [],
         };
-      case "compensation":
+      case "compensation": {
+        const payType = form.payType ? String(form.payType) : "HOURLY";
+        const normalized = normalizeCompensationForPayType({
+          payType: payType as PayType,
+          hourlyRate: form.hourlyRate !== "" && form.hourlyRate != null ? Number(form.hourlyRate) : null,
+          salaryAmount:
+            form.salaryAmount !== "" && form.salaryAmount != null ? Number(form.salaryAmount) : null,
+          commissionRate:
+            form.commissionRate !== "" && form.commissionRate != null
+              ? Number(form.commissionRate)
+              : null,
+          pieceRate: form.pieceRate !== "" && form.pieceRate != null ? Number(form.pieceRate) : null,
+          perMileRate:
+            form.perMileRate !== "" && form.perMileRate != null ? Number(form.perMileRate) : null,
+          basePayAmount:
+            form.basePayAmount !== "" && form.basePayAmount != null
+              ? Number(form.basePayAmount)
+              : null,
+          defaultRegularHours:
+            form.defaultRegularHours !== "" && form.defaultRegularHours != null
+              ? Number(form.defaultRegularHours)
+              : null,
+          overtimeMultiplier:
+            form.overtimeMultiplier !== "" && form.overtimeMultiplier != null
+              ? Number(form.overtimeMultiplier)
+              : payType === "HOURLY"
+                ? DEFAULT_OVERTIME_MULTIPLIER
+                : null,
+        });
         return {
-          payType: form.payType ? String(form.payType) : "HOURLY",
-          hourlyRate: form.hourlyRate ? Number(form.hourlyRate) : null,
-          salaryAmount: form.salaryAmount ? Number(form.salaryAmount) : null,
-          perMileRate: form.perMileRate ? Number(form.perMileRate) : null,
-          defaultRegularHours: form.defaultRegularHours
-            ? Number(form.defaultRegularHours)
-            : null,
+          ...normalized,
           payFrequency: form.payFrequency ? String(form.payFrequency) : null,
           paymentMethod: form.paymentMethod ? String(form.paymentMethod) : null,
         };
+      }
       case "tax":
         return {
           taxProvinceCode: form.taxProvinceCode
@@ -366,7 +437,15 @@ export function EmployeeWizardClient({ resumeId }: { resumeId?: string }) {
       <p className="muted employee-wizard-step-of">
         {t("stepOf", { current: stepIdx + 1, total: STEPS.length })}
       </p>
-      <ol className="wizard-stepper employee-wizard-stepper" aria-label={t("stepsLabel")}>
+      <ol
+        className="wizard-stepper employee-wizard-stepper wizard-stepper-progress"
+        aria-label={t("stepsLabel")}
+        style={
+          {
+            "--wizard-progress": `${STEPS.length <= 1 ? 0 : (stepIdx / (STEPS.length - 1)) * 100}%`,
+          } as CSSProperties
+        }
+      >
         {STEPS.map((step, idx) => {
           const reachable = idx <= stepIdx;
           return (
@@ -524,30 +603,17 @@ export function EmployeeWizardClient({ resumeId }: { resumeId?: string }) {
               {t("payType")}
               <select
                 value={String(form.payType ?? "HOURLY")}
-                onChange={(e) => setField("payType", e.target.value)}
+                onChange={(e) => setPayType(e.target.value)}
               >
-                {["HOURLY", "SALARY", "PER_MILE", "PIECEWORK", "COMMISSION", "MIXED"].map(
-                  (v) => (
-                    <option key={v} value={v}>
-                      {tOptions(`payType.${v}`)}
-                    </option>
-                  ),
-                )}
+                {PRIMARY_PAY_TYPES.map((v) => (
+                  <option key={v} value={v}>
+                    {tOptions(`payType.${v}`)}
+                  </option>
+                ))}
               </select>
             </label>
-            {form.payType === "SALARY" || !form.payType ? (
-              form.payType === "SALARY" ? (
-                <label>
-                  {t("salaryAmount")}
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={String(form.salaryAmount ?? "")}
-                    onChange={(e) => setField("salaryAmount", e.target.value)}
-                  />
-                </label>
-              ) : (
+            {usesHourlyFields(String(form.payType ?? "HOURLY")) ? (
+              <>
                 <label>
                   {t("hourlyRate")}
                   <input
@@ -555,12 +621,101 @@ export function EmployeeWizardClient({ resumeId }: { resumeId?: string }) {
                     min="0"
                     step="0.01"
                     value={String(form.hourlyRate ?? "")}
-                    onChange={(e) => setField("hourlyRate", e.target.value)}
+                    onChange={(e) => {
+                      const hourlyRate = e.target.value;
+                      const multiplier =
+                        form.overtimeMultiplier !== "" && form.overtimeMultiplier != null
+                          ? Number(form.overtimeMultiplier)
+                          : DEFAULT_OVERTIME_MULTIPLIER;
+                      setForm((prev) => ({
+                        ...prev,
+                        hourlyRate,
+                        overtimeMultiplier: multiplier,
+                      }));
+                    }}
                   />
                 </label>
-              )
+                <label>
+                  {t("overtimeRate")}
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={
+                      overtimeRateFromHourly(
+                        form.hourlyRate !== "" && form.hourlyRate != null
+                          ? Number(form.hourlyRate)
+                          : null,
+                        form.overtimeMultiplier !== "" && form.overtimeMultiplier != null
+                          ? Number(form.overtimeMultiplier)
+                          : DEFAULT_OVERTIME_MULTIPLIER,
+                      ) ?? ""
+                    }
+                    onChange={(e) => {
+                      const ot = e.target.value ? Number(e.target.value) : null;
+                      const hourly =
+                        form.hourlyRate !== "" && form.hourlyRate != null
+                          ? Number(form.hourlyRate)
+                          : null;
+                      if (ot != null && hourly != null && hourly > 0) {
+                        setField(
+                          "overtimeMultiplier",
+                          Math.round((ot / hourly) * 1000) / 1000,
+                        );
+                      }
+                    }}
+                  />
+                  <span className="field-hint">{t("overtimeRateHint")}</span>
+                </label>
+                <label>
+                  {t("defaultRegularHours")}
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.25"
+                    value={String(form.defaultRegularHours ?? "40")}
+                    onChange={(e) => setField("defaultRegularHours", e.target.value)}
+                  />
+                </label>
+              </>
             ) : null}
-            {form.payType === "PER_MILE" ? (
+            {usesSalaryFields(String(form.payType ?? "HOURLY")) ? (
+              <label>
+                {t("salaryAmount")}
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={String(form.salaryAmount ?? "")}
+                  onChange={(e) => setField("salaryAmount", e.target.value)}
+                />
+              </label>
+            ) : null}
+            {usesCommissionFields(String(form.payType ?? "HOURLY")) ? (
+              <>
+                <label>
+                  {t("commissionRate")}
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.0001"
+                    value={String(form.commissionRate ?? "")}
+                    onChange={(e) => setField("commissionRate", e.target.value)}
+                  />
+                </label>
+                <label>
+                  {t("basePayAmount")}
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={String(form.basePayAmount ?? "")}
+                    onChange={(e) => setField("basePayAmount", e.target.value)}
+                  />
+                </label>
+              </>
+            ) : null}
+            {usesPerMileFields(String(form.payType ?? "HOURLY")) ? (
               <label>
                 {t("perMileRate")}
                 <input
@@ -572,16 +727,18 @@ export function EmployeeWizardClient({ resumeId }: { resumeId?: string }) {
                 />
               </label>
             ) : null}
-            <label>
-              {t("defaultRegularHours")}
-              <input
-                type="number"
-                min="0"
-                step="0.25"
-                value={String(form.defaultRegularHours ?? "40")}
-                onChange={(e) => setField("defaultRegularHours", e.target.value)}
-              />
-            </label>
+            {usesPieceFields(String(form.payType ?? "HOURLY")) ? (
+              <label>
+                {t("pieceRate")}
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={String(form.pieceRate ?? "")}
+                  onChange={(e) => setField("pieceRate", e.target.value)}
+                />
+              </label>
+            ) : null}
           </div>
         ) : null}
 

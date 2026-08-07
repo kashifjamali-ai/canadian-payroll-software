@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "@/i18n/navigation";
 import { EmptyState } from "@/components/ui/empty-state";
 import { apiFetch } from "@/lib/auth/fetch";
@@ -41,6 +41,115 @@ function formatRate(emp: Employee, locale: string) {
     return `${new Intl.NumberFormat(locale, { style: "currency", currency: "CAD" }).format(emp.hourlyRate)}/hr`;
   }
   return "—";
+}
+
+function EmployeeRowActions({
+  emp,
+  onStatus,
+}: {
+  emp: Employee;
+  onStatus: (id: string, action: "activate" | "deactivate" | "terminate") => void;
+}) {
+  const t = useTranslations("employees");
+  const [open, setOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    function onDocClick(e: MouseEvent) {
+      if (!menuRef.current?.contains(e.target as Node)) setOpen(false);
+    }
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") setOpen(false);
+    }
+    document.addEventListener("mousedown", onDocClick);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDocClick);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  return (
+    <td className="table-actions">
+      <Link href={`/employees/${emp.id}`} className="button-link">
+        {t("view")}
+      </Link>
+      <div className="actions-menu-wrap" ref={menuRef}>
+        <button
+          type="button"
+          className="button-secondary button-compact"
+          aria-haspopup="menu"
+          aria-expanded={open}
+          onClick={() => setOpen((v) => !v)}
+        >
+          {t("actionsMenu")}
+        </button>
+        {open ? (
+          <div className="actions-menu card" role="menu">
+            {emp.isDraft ? (
+              <Link
+                href={`/employees/new?id=${emp.id}`}
+                className="actions-menu-item"
+                role="menuitem"
+                onClick={() => setOpen(false)}
+              >
+                {t("resumeDraft")}
+              </Link>
+            ) : (
+              <Link
+                href={`/employees/${emp.id}?edit=1`}
+                className="actions-menu-item"
+                role="menuitem"
+                onClick={() => setOpen(false)}
+              >
+                {t("edit")}
+              </Link>
+            )}
+            {emp.status !== "ACTIVE" && !emp.isDraft ? (
+              <button
+                type="button"
+                className="actions-menu-item"
+                role="menuitem"
+                onClick={() => {
+                  setOpen(false);
+                  onStatus(emp.id, "activate");
+                }}
+              >
+                {t("activate")}
+              </button>
+            ) : null}
+            {emp.status === "ACTIVE" ? (
+              <button
+                type="button"
+                className="actions-menu-item"
+                role="menuitem"
+                onClick={() => {
+                  setOpen(false);
+                  onStatus(emp.id, "deactivate");
+                }}
+              >
+                {t("deactivate")}
+              </button>
+            ) : null}
+            {emp.status !== "TERMINATED" && !emp.isDraft ? (
+              <button
+                type="button"
+                className="actions-menu-item"
+                role="menuitem"
+                onClick={() => {
+                  setOpen(false);
+                  onStatus(emp.id, "terminate");
+                }}
+              >
+                {t("terminate")}
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+    </td>
+  );
 }
 
 export function EmployeesClient({ locale }: { locale: string }) {
@@ -192,47 +301,10 @@ export function EmployeesClient({ locale }: { locale: string }) {
                     ? new Date(emp.lastPayrollDate).toLocaleDateString(locale)
                     : "—"}
                 </td>
-                <td className="table-actions">
-                  <Link href={`/employees/${emp.id}`} className="button-link">
-                    {t("view")}
-                  </Link>
-                  {emp.isDraft ? (
-                    <Link href={`/employees/new?id=${emp.id}`} className="button-link">
-                      {t("resumeDraft")}
-                    </Link>
-                  ) : (
-                    <Link href={`/employees/${emp.id}?edit=1`} className="button-link">
-                      {t("edit")}
-                    </Link>
-                  )}
-                  {emp.status !== "ACTIVE" && !emp.isDraft ? (
-                    <button
-                      type="button"
-                      className="button-link"
-                      onClick={() => statusAction(emp.id, "activate")}
-                    >
-                      {t("activate")}
-                    </button>
-                  ) : null}
-                  {emp.status === "ACTIVE" ? (
-                    <button
-                      type="button"
-                      className="button-link"
-                      onClick={() => statusAction(emp.id, "deactivate")}
-                    >
-                      {t("deactivate")}
-                    </button>
-                  ) : null}
-                  {emp.status !== "TERMINATED" && !emp.isDraft ? (
-                    <button
-                      type="button"
-                      className="button-link"
-                      onClick={() => statusAction(emp.id, "terminate")}
-                    >
-                      {t("terminate")}
-                    </button>
-                  ) : null}
-                </td>
+                <EmployeeRowActions
+                  emp={emp}
+                  onStatus={(id, action) => void statusAction(id, action)}
+                />
               </tr>
             ))}
           </tbody>

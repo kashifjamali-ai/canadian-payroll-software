@@ -1,5 +1,9 @@
 # Sprint 2 acceptance package (correction sequence)
 
+> **Foundation Guide acceptance** (Complete / Partial / Not Implemented / Out of Scope) lives in  
+> [`docs/sprint2-foundation-acceptance.md`](./sprint2-foundation-acceptance.md).  
+> Use that matrix for WageHub Sprint 2 Foundation Guide sign-off — do not mark every item Done.
+
 ## Baseline
 
 - Branch: `sprint-2`

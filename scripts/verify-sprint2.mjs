@@ -561,6 +561,51 @@ async function main() {
   });
   result.response.ok ? pass("employee-wizard-compensation-hourly") : fail("employee-wizard-compensation-hourly", JSON.stringify(result.data));
 
+  // Pay-type switch must clear stale rates (QA #1)
+  result = await api(`/api/employees/${draftId}`, {
+    method: "PATCH",
+    body: JSON.stringify({ payType: "COMMISSION", commissionRate: 0.1 }),
+  });
+  const afterCommission = result.data.employee;
+  result.response.ok &&
+  afterCommission?.payType === "COMMISSION" &&
+  afterCommission?.hourlyRate == null &&
+  Number(afterCommission?.commissionRate) === 0.1
+    ? pass("compensation-clear-hourly-on-commission")
+    : fail("compensation-clear-hourly-on-commission", JSON.stringify(afterCommission));
+
+  result = await api(`/api/employees/${draftId}`, {
+    method: "PATCH",
+    body: JSON.stringify({ payType: "HOURLY" }),
+  });
+  const afterHourlyAgain = result.data.employee;
+  result.response.ok &&
+  afterHourlyAgain?.payType === "HOURLY" &&
+  afterHourlyAgain?.hourlyRate == null &&
+  afterHourlyAgain?.commissionRate == null
+    ? pass("compensation-stale-hourly-not-restored")
+    : fail("compensation-stale-hourly-not-restored", JSON.stringify(afterHourlyAgain));
+
+  result = await api(`/api/employees/${draftId}`, {
+    method: "PATCH",
+    body: JSON.stringify({
+      payType: "HOURLY",
+      hourlyRate: 28.5,
+      defaultRegularHours: 40,
+      overtimeMultiplier: 1.5,
+    }),
+  });
+  const restoredHourly = result.data.employee;
+  const otRate =
+    restoredHourly?.hourlyRate != null
+      ? Number(restoredHourly.hourlyRate) * Number(restoredHourly.overtimeMultiplier || 1.5)
+      : null;
+  result.response.ok &&
+  Number(restoredHourly?.hourlyRate) === 28.5 &&
+  Math.abs(otRate - 42.75) < 0.001
+    ? pass("compensation-overtime-multiplier-hourly")
+    : fail("compensation-overtime-multiplier-hourly", JSON.stringify(restoredHourly));
+
   result = await api(`/api/employees/${draftId}/finalize`, { method: "POST", body: "{}" });
   result.response.ok && result.data.employee?.isDraft === false
     ? pass("employee-finalize-hourly")
@@ -708,6 +753,44 @@ async function main() {
     : fail("wizard-filter-biweekly-employees-disjoint", JSON.stringify({
         monthlyEmployees,
         biweeklyEmployees,
+      }));
+
+  // Third pay group re-verification (QA #2)
+  result = await api("/api/pay-groups", {
+    method: "POST",
+    body: JSON.stringify({ name: `Weekly ${stamp}`, frequency: "WEEKLY" }),
+  });
+  const weeklyGroupId = result.data.payGroup?.id;
+  result.response.ok && weeklyGroupId
+    ? pass("pay-group-create-weekly-third")
+    : fail("pay-group-create-weekly-third", JSON.stringify(result.data));
+
+  result = await api(`/api/employees/${mileId}/finalize`, { method: "POST", body: "{}" });
+  result.response.ok
+    ? pass("employee-finalize-per-mile-for-third-group")
+    : fail("employee-finalize-per-mile-for-third-group", JSON.stringify(result.data));
+
+  result = await api(`/api/employees/${mileId}`, {
+    method: "PATCH",
+    body: JSON.stringify({ payGroupId: weeklyGroupId }),
+  });
+  result.response.ok && result.data.employee?.payGroupId === weeklyGroupId
+    ? pass("employee-assign-weekly-pay-group")
+    : fail("employee-assign-weekly-pay-group", JSON.stringify(result.data));
+
+  result = await api("/api/payroll/wizard", {
+    method: "PATCH",
+    body: JSON.stringify({ saveOnly: true, step: 1, payGroupId: weeklyGroupId }),
+  });
+  const weeklyEmployees = (result.data.employees || []).map((e) => e.id);
+  result.response.ok &&
+  weeklyEmployees.includes(mileId) &&
+  !weeklyEmployees.includes(salaryId) &&
+  !weeklyEmployees.includes(draftId)
+    ? pass("wizard-filter-weekly-third-group")
+    : fail("wizard-filter-weekly-third-group", JSON.stringify({
+        weeklyEmployees,
+        wizardGroups: result.data.payGroups,
       }));
 
   // CRA validation rejects bad BN

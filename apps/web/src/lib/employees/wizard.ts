@@ -22,6 +22,7 @@ import {
   normalizeSinDigits,
 } from "@/lib/canada/sin";
 import { encryptSin } from "@/lib/canada/sin-crypto";
+import { normalizeCompensationForPayType } from "@/lib/employees/compensation-fields";
 import { prisma } from "@/lib/prisma";
 
 export const WIZARD_STEPS = [
@@ -258,8 +259,8 @@ export async function applyWizardStep(
 
   if (step === "compensation") {
     const c = data as WizardStepPayload["compensation"];
-    Object.assign(employeeUpdate, {
-      payType: c.payType,
+    const normalized = normalizeCompensationForPayType({
+      payType: c.payType ?? PayType.HOURLY,
       hourlyRate: c.hourlyRate,
       defaultRegularHours: c.defaultRegularHours,
       overtimeEligible: c.overtimeEligible,
@@ -271,6 +272,9 @@ export async function applyWizardStep(
       commissionRate: c.commissionRate,
       commissionDescription: c.commissionDescription,
       basePayAmount: c.basePayAmount,
+    });
+    Object.assign(employeeUpdate, {
+      ...normalized,
       payFrequency: c.payFrequency,
       paymentMethod: c.paymentMethod,
     });

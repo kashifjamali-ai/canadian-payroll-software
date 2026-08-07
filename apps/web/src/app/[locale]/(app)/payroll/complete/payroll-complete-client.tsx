@@ -123,11 +123,11 @@ export function PayrollCompleteClient({ locale }: { locale: string }) {
     <section className="stack">
       <div className="page-header">
         <div>
-          <h1>{t("title")}</h1>
-          <p className="muted">{t("submittedNote")}</p>
+          <h1>{t("historyPageTitle")}</h1>
+          <p className="muted">{t("historyPageSubtitle")}</p>
         </div>
-        <Link href="/payroll" className="button-link">
-          {t("backToPayroll")}
+        <Link href="/payroll" className="button-primary">
+          {t("runPayroll")}
         </Link>
       </div>
 
@@ -169,6 +169,33 @@ export function PayrollCompleteClient({ locale }: { locale: string }) {
                     <td>{linkedLabel(run)}</td>
                     <td>
                       <div className="inline-actions">
+                        {run.canDelete ? (
+                          <>
+                            <Link
+                              href={
+                                run.status === "REVIEW" || run.status === "PREVIEW"
+                                  ? "/payroll?step=4"
+                                  : "/payroll"
+                              }
+                              className="button-primary button-compact"
+                            >
+                              {t("resumeDraft")}
+                            </Link>
+                            <button
+                              type="button"
+                              className="button-link"
+                              disabled={busyId === run.id}
+                              onClick={() => void deleteDraft(run)}
+                            >
+                              {t("deleteDraft")}
+                            </button>
+                          </>
+                        ) : null}
+                        {!run.canDelete ? (
+                          <Link href="/payroll" className="button-link">
+                            {t("view")}
+                          </Link>
+                        ) : null}
                         {run.canVoid ? (
                           <button
                             type="button"
@@ -182,19 +209,6 @@ export function PayrollCompleteClient({ locale }: { locale: string }) {
                           >
                             {t("voidAction")}
                           </button>
-                        ) : null}
-                        {run.canDelete ? (
-                          <button
-                            type="button"
-                            className="button-link"
-                            disabled={busyId === run.id}
-                            onClick={() => void deleteDraft(run)}
-                          >
-                            {t("deleteDraft")}
-                          </button>
-                        ) : null}
-                        {!run.canVoid && !run.canDelete ? (
-                          <span className="muted">—</span>
                         ) : null}
                       </div>
                     </td>

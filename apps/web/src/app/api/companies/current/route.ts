@@ -213,16 +213,31 @@ export async function PATCH(request: Request) {
     });
   }
 
+  const meta = requestMeta(request);
   await recordActivity({
-    summary: "Company settings updated",
-    action: "company.updated",
+    summary: payCodeCatalog
+      ? "Item library updated (incl. CPP/EI applicability)"
+      : "Company settings updated",
+    action: payCodeCatalog ? "pay_item.catalog_updated" : "company.updated",
     actorUserId: ctx!.user.id,
     organizationId: company.organizationId,
     companyId: company.id,
     entityType: "Company",
     entityId: company.id,
-    ...requestMeta(request),
+    ...meta,
   });
+  if (payCodeCatalog) {
+    await recordActivity({
+      summary: "CPP/EI item applicability saved",
+      action: "pay_item.cpp_ei_updated",
+      actorUserId: ctx!.user.id,
+      organizationId: company.organizationId,
+      companyId: company.id,
+      entityType: "PayCodeCatalog",
+      entityId: company.id,
+      ...meta,
+    });
+  }
 
   return jsonOk({ ok: true });
 }

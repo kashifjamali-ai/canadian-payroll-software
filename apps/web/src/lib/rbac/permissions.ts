@@ -121,7 +121,9 @@ const PAYROLL_APPROVER: Permission[] = [
   "company.audit.view",
   "employee.view",
   "payroll.view",
+  "payroll.enter",
   "payroll.approve",
+  "payroll.period.edit",
 ];
 
 const COMPANY_VIEWER: Permission[] = [

@@ -176,6 +176,9 @@ export function EmployerDashboardClient({ locale }: { locale: string }) {
           <Link href="/payroll" className="button-secondary">
             {t("runPayroll")}
           </Link>
+          <Link href="/payroll/complete" className="button-link">
+            {t("payrollHistoryLink")}
+          </Link>
         </div>
         <details className="dashboard-advanced">
           <summary>{t("advancedSettings")}</summary>
@@ -191,30 +194,6 @@ export function EmployerDashboardClient({ locale }: { locale: string }) {
             </Link>
           </div>
         </details>
-      </section>
-
-      <section className="card stack">
-        <h2>{t("recentPayrollRuns")}</h2>
-        {loading || !data?.recentPayrollRuns?.length ? (
-          <p className="muted">{t("noRecentPayroll")}</p>
-        ) : (
-          <ul className="timeline">
-            {data.recentPayrollRuns.map((run) => (
-              <li key={run.id} className="timeline-item">
-                <span className="timeline-dot" aria-hidden />
-                <div>
-                  <strong>{run.label}</strong>
-                  <p className="timeline-meta muted">
-                    {t(`status.${run.status}` as "status.DRAFT")}
-                    {run.totalGross != null
-                      ? ` · ${formatMoney(run.totalGross, locale)}`
-                      : ""}
-                  </p>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
       </section>
 
     </div>
