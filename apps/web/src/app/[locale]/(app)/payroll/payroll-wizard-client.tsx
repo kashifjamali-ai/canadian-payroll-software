@@ -255,7 +255,7 @@ function formatRateCell(row: PayItem, locale: string) {
 
 function primaryFieldMeta(row: PayItem): {
   field: "regularHours" | "salaryPeriodAmount" | "miles" | "pieceUnits" | "commissionAmount";
-  labelKey: "hours" | "salaryAmount" | "miles" | "pieceUnits" | "commissionFlat";
+  labelKey: "hours" | "salaryAmount" | "miles" | "pieceUnits" | "salesAmount";
   step: number;
   value: number;
   /** Salary has no quantity input — period pay is shown in Rate. */
@@ -289,10 +289,10 @@ function primaryFieldMeta(row: PayItem): {
     };
   }
   if (row.payType === "COMMISSION") {
-    // Flat Commission $ for the period; gross = that amount directly.
+    // Sales amount for the period; gross = base + rate % × sales.
     return {
       field: "commissionAmount",
-      labelKey: "commissionFlat",
+      labelKey: "salesAmount",
       step: 0.01,
       value: row.commissionAmount || 0,
       hasQuantity: true,

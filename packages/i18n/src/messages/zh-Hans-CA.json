@@ -1393,7 +1393,7 @@
     "payrollNumber": "工资单编号",
     "backToDashboard": "返回仪表板",
     "enterHelpDated": "录入 {start} – {end} 的工资，支付日 {pay}。",
-    "enterSimpleHint": "每行只显示与该员工薪酬类型对应的一个数量字段（工时、英里、件数或佣金）。勾选后才会显示额外列。",
+    "enterSimpleHint": "每行只显示与该员工薪酬类型对应的一个数量字段（工时、英里、件数或销售额）。佣金总额 = 比例 % × 销售额。勾选后才会显示额外列。",
     "colRate": "费率",
     "addIncomeDeductions": "添加收入与扣除",
     "incomeTypes": "收入",

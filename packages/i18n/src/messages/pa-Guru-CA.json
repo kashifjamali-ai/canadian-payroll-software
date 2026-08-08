@@ -1393,7 +1393,7 @@
     "payrollNumber": "Payroll number",
     "backToDashboard": "Back to dashboard",
     "enterHelpDated": "Enter pay for {start} – {end}, paid on {pay}.",
-    "enterSimpleHint": "Each row shows one quantity field for that employee’s pay type (hours, miles, units, or commission). Extra columns appear when you add them.",
+    "enterSimpleHint": "Each row shows one quantity field for that employee’s pay type (hours, miles, units, or sales). Commission gross = rate % × sales amount. Extra columns appear when you add them.",
     "colRate": "Rate",
     "addIncomeDeductions": "Add income & deductions",
     "incomeTypes": "Income",
