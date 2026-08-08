@@ -68,6 +68,7 @@ type EmployeeDetail = {
   postalCode: string | null;
   status: string;
   isDraft?: boolean;
+  missingChecklist?: Array<{ code: string; labelKey: string; fixHref: string }>;
   positionTitle: string | null;
   employmentType: string;
   payGroupId?: string | null;
@@ -146,6 +147,8 @@ export function EmployeeDetailClient({
   locale: string;
 }) {
   const t = useTranslations("employeeDetail");
+  const tEmployees = useTranslations("employees");
+  const tMissing = useTranslations("employees.missingChecklist");
   const tOptions = useTranslations("options");
   const [employee, setEmployee] = useState<EmployeeDetail | null>(null);
   const [tab, setTab] = useState<Tab>("overview");
@@ -349,6 +352,19 @@ export function EmployeeDetailClient({
                 )}
               </span>
             </p>
+            {employee.isDraft || employee.status === "DRAFT" ? (
+              <div className="missing-checklist banner-warn" role="status">
+                <span>{tEmployees("missingPrefix")} </span>
+                {(employee.missingChecklist || []).map((item, idx) => (
+                  <span key={item.code}>
+                    {idx > 0 ? ", " : null}
+                    <Link href={item.fixHref} className="button-link">
+                      {tMissing(item.labelKey)}
+                    </Link>
+                  </span>
+                ))}
+              </div>
+            ) : null}
           </div>
           <Link href="/employees" className="button-link">
             {t("backToList")}
@@ -488,22 +504,6 @@ export function EmployeeDetailClient({
                   </option>
                 ))}
               </select>
-            </label>
-            <p className="form-section-label">{t("emergencySection")}</p>
-            <label>
-              {t("emergencyName")}
-              <input
-                value={employee.emergencyContactName || ""}
-                onChange={(e) => updateField("emergencyContactName", e.target.value || null)}
-              />
-            </label>
-            <label>
-              {t("emergencyPhone")}
-              <input
-                type="tel"
-                value={employee.emergencyContactPhone || ""}
-                onChange={(e) => updateField("emergencyContactPhone", e.target.value || null)}
-              />
             </label>
           </div>
           <button type="submit" className="button-primary" disabled={saving}>
@@ -701,18 +701,39 @@ export function EmployeeDetailClient({
               </>
             ) : null}
             {usesSalaryFields(employee.payType) ? (
-              <label>
-                {t("salaryAmount")}
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={employee.salaryAmount ?? ""}
-                  onChange={(e) =>
-                    updateField("salaryAmount", e.target.value ? parseFloat(e.target.value) : null)
-                  }
-                />
-              </label>
+              <>
+                <label>
+                  {t("salaryAmount")}
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={employee.salaryAmount ?? ""}
+                    onChange={(e) =>
+                      updateField(
+                        "salaryAmount",
+                        e.target.value ? parseFloat(e.target.value) : null,
+                      )
+                    }
+                  />
+                </label>
+                <label>
+                  {t("standardHours")}
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.25"
+                    value={employee.defaultRegularHours ?? 40}
+                    onChange={(e) =>
+                      updateField(
+                        "defaultRegularHours",
+                        e.target.value ? parseFloat(e.target.value) : 40,
+                      )
+                    }
+                  />
+                  <span className="field-hint">{t("standardHoursHint")}</span>
+                </label>
+              </>
             ) : null}
             {usesCommissionFields(employee.payType) ? (
               <>

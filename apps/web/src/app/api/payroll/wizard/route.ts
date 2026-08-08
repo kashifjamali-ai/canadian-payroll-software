@@ -109,21 +109,19 @@ async function loadEmployees(companyId: string, payGroupId: string | null) {
 
 /** Workforce people who look like they belong in payroll, with why they're out of this run. */
 async function loadPayrollEligibility(companyId: string, payGroupId: string | null) {
+  const { buildEmployeeMissingChecklist } = await import(
+    "@/lib/employees/missing-checklist"
+  );
   const people = await prisma.employee.findMany({
     where: {
       companyId,
       status: { notIn: [EmployeeStatus.TERMINATED, EmployeeStatus.INACTIVE] },
     },
     orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
-    select: {
-      id: true,
-      firstName: true,
-      lastName: true,
-      status: true,
-      isDraft: true,
-      payrollActive: true,
-      payGroupId: true,
+    include: {
       payGroup: { select: { id: true, name: true } },
+      banking: true,
+      taxProfile: true,
     },
   });
 
@@ -133,24 +131,46 @@ async function loadPayrollEligibility(companyId: string, payGroupId: string | nu
     name: string;
     reason: "draft" | "missing_pay_group" | "other_pay_group" | "payroll_inactive" | "not_active";
     payGroupName?: string | null;
+    missingChecklist: ReturnType<typeof buildEmployeeMissingChecklist>;
   }> = [];
 
   for (const e of people) {
     const name = `${e.firstName} ${e.lastName}`;
+    const missingChecklist = buildEmployeeMissingChecklist({
+      id: e.id,
+      isDraft: e.isDraft,
+      status: e.isDraft ? "DRAFT" : e.status,
+      payGroupId: e.payGroupId,
+      hireDate: e.hireDate,
+      positionTitle: e.positionTitle,
+      payType: e.payType,
+      hourlyRate: e.hourlyRate != null ? Number(e.hourlyRate) : null,
+      salaryAmount: e.salaryAmount != null ? Number(e.salaryAmount) : null,
+      commissionRate: e.commissionRate != null ? Number(e.commissionRate) : null,
+      perMileRate: e.perMileRate != null ? Number(e.perMileRate) : null,
+      pieceRate: e.pieceRate != null ? Number(e.pieceRate) : null,
+      sinLast3: e.sinLast3,
+      sinCiphertext: e.sinCiphertext,
+      vacationPercent: e.vacationPercent != null ? Number(e.vacationPercent) : null,
+      vacationPayMethod: e.vacationPayMethod,
+      banking: e.banking,
+      taxProfile: e.taxProfile,
+    });
+
     if (e.isDraft || e.status === EmployeeStatus.DRAFT) {
-      excluded.push({ id: e.id, name, reason: "draft" });
+      excluded.push({ id: e.id, name, reason: "draft", missingChecklist });
       continue;
     }
     if (!e.payrollActive) {
-      excluded.push({ id: e.id, name, reason: "payroll_inactive" });
+      excluded.push({ id: e.id, name, reason: "payroll_inactive", missingChecklist });
       continue;
     }
     if (e.status !== EmployeeStatus.ACTIVE) {
-      excluded.push({ id: e.id, name, reason: "not_active" });
+      excluded.push({ id: e.id, name, reason: "not_active", missingChecklist });
       continue;
     }
     if (!e.payGroupId) {
-      excluded.push({ id: e.id, name, reason: "missing_pay_group" });
+      excluded.push({ id: e.id, name, reason: "missing_pay_group", missingChecklist });
       continue;
     }
     if (payGroupId && e.payGroupId !== payGroupId) {
@@ -159,6 +179,7 @@ async function loadPayrollEligibility(companyId: string, payGroupId: string | nu
         name,
         reason: "other_pay_group",
         payGroupName: e.payGroup?.name ?? null,
+        missingChecklist,
       });
       continue;
     }
@@ -364,7 +385,13 @@ async function buildWizardPayload(companyId: string) {
   const employeeIdSet = new Set(employees.map((e) => e.id));
   const items = await prisma.payrollItem.findMany({
     where: { payRunId: payRun.id },
-    include: { employee: true },
+    include: {
+      employee: {
+        include: {
+          vacationBalances: { orderBy: { calendarYear: "desc" }, take: 2 },
+        },
+      },
+    },
     orderBy: { employee: { lastName: "asc" } },
   });
   // Only surface items for the selected pay group.

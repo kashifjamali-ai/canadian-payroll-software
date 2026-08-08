@@ -749,8 +749,26 @@ export function serializePayrollItem(item: {
     basePayAmount?: unknown;
     defaultRegularHours: unknown;
     overtimeMultiplier: unknown;
+    vacationPercent?: unknown;
+    vacationPayMethod?: string | null;
+    vacationOpeningBalance?: unknown;
+    vacationBalances?: Array<{
+      calendarYear: number;
+      accruedHours: unknown;
+      usedHours: unknown;
+    }>;
   };
 }) {
+  const year = new Date().getFullYear();
+  const vacBal =
+    item.employee.vacationBalances?.find((b) => b.calendarYear === year) ??
+    item.employee.vacationBalances?.[0];
+  const vacationRunningBalance = vacBal
+    ? Math.max(0, Number(vacBal.accruedHours || 0) - Number(vacBal.usedHours || 0))
+    : item.employee.vacationOpeningBalance != null
+      ? Number(item.employee.vacationOpeningBalance)
+      : 0;
+
   return {
     id: item.id,
     employeeId: item.employeeId,
@@ -803,5 +821,9 @@ export function serializePayrollItem(item: {
     benefitAmount: Number(item.benefitAmount),
     lineItems: Array.isArray(item.lineItems) ? item.lineItems : [],
     grossPreview: item.grossPreview ? Number(item.grossPreview) : null,
+    vacationPercent:
+      item.employee.vacationPercent != null ? Number(item.employee.vacationPercent) : null,
+    vacationPayMethod: item.employee.vacationPayMethod ?? null,
+    vacationRunningBalance,
   };
 }

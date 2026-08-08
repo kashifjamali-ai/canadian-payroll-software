@@ -8,6 +8,7 @@ import type {
   Employment,
 } from "@prisma/client";
 import { maskSin } from "@/lib/canada/sin";
+import { buildEmployeeMissingChecklist } from "@/lib/employees/missing-checklist";
 
 type EmployeeWithRelations = Employee & {
   employments?: Employment[];
@@ -26,10 +27,33 @@ type EmployeeWithRelations = Employee & {
 export function serializeEmployeeList(
   employee: Employee & {
     payGroup?: { id: string; name: string } | null;
+    banking?: EmployeeBanking | null;
+    taxProfile?: EmployeeTaxProfile | null;
   },
 ) {
   // Drafts are drafts — never surface a contradictory ACTIVE badge beside isDraft.
   const displayStatus = employee.isDraft ? "DRAFT" : employee.status;
+  const missingChecklist = buildEmployeeMissingChecklist({
+    id: employee.id,
+    isDraft: employee.isDraft,
+    status: displayStatus,
+    payGroupId: employee.payGroupId,
+    hireDate: employee.hireDate,
+    positionTitle: employee.positionTitle,
+    payType: employee.payType,
+    hourlyRate: employee.hourlyRate != null ? Number(employee.hourlyRate) : null,
+    salaryAmount: employee.salaryAmount != null ? Number(employee.salaryAmount) : null,
+    commissionRate: employee.commissionRate != null ? Number(employee.commissionRate) : null,
+    perMileRate: employee.perMileRate != null ? Number(employee.perMileRate) : null,
+    pieceRate: employee.pieceRate != null ? Number(employee.pieceRate) : null,
+    sinLast3: employee.sinLast3,
+    sinCiphertext: employee.sinCiphertext,
+    sinNeedsVerification: (employee as { sinNeedsVerification?: boolean }).sinNeedsVerification,
+    vacationPercent: employee.vacationPercent != null ? Number(employee.vacationPercent) : null,
+    vacationPayMethod: employee.vacationPayMethod,
+    banking: employee.banking,
+    taxProfile: employee.taxProfile,
+  });
   return {
     id: employee.id,
     employeeNumber: employee.employeeNumber,
@@ -52,12 +76,35 @@ export function serializeEmployeeList(
     payrollActive: employee.payrollActive,
     payGroupId: employee.payGroupId ?? null,
     payGroupName: employee.payGroup?.name ?? null,
+    missingChecklist,
   };
 }
 
 export function serializeEmployeeDetail(employee: EmployeeWithRelations) {
   const currentEmployment =
     employee.employments?.find((e) => !e.effectiveTo) ?? employee.employments?.[0] ?? null;
+  const displayStatus = employee.isDraft ? "DRAFT" : employee.status;
+  const missingChecklist = buildEmployeeMissingChecklist({
+    id: employee.id,
+    isDraft: employee.isDraft,
+    status: displayStatus,
+    payGroupId: (employee as { payGroupId?: string | null }).payGroupId ?? null,
+    hireDate: employee.hireDate,
+    positionTitle: employee.positionTitle,
+    payType: employee.payType,
+    hourlyRate: employee.hourlyRate != null ? Number(employee.hourlyRate) : null,
+    salaryAmount: employee.salaryAmount != null ? Number(employee.salaryAmount) : null,
+    commissionRate: employee.commissionRate != null ? Number(employee.commissionRate) : null,
+    perMileRate: employee.perMileRate != null ? Number(employee.perMileRate) : null,
+    pieceRate: employee.pieceRate != null ? Number(employee.pieceRate) : null,
+    sinLast3: employee.sinLast3,
+    sinCiphertext: employee.sinCiphertext,
+    sinNeedsVerification: (employee as { sinNeedsVerification?: boolean }).sinNeedsVerification,
+    vacationPercent: employee.vacationPercent != null ? Number(employee.vacationPercent) : null,
+    vacationPayMethod: employee.vacationPayMethod,
+    banking: employee.banking,
+    taxProfile: employee.taxProfile,
+  });
 
   return {
     id: employee.id,
@@ -77,8 +124,9 @@ export function serializeEmployeeDetail(employee: EmployeeWithRelations) {
     city: employee.city,
     provinceCode: employee.provinceCode,
     postalCode: employee.postalCode,
-    status: employee.isDraft ? "DRAFT" : employee.status,
+    status: displayStatus,
     isDraft: employee.isDraft,
+    missingChecklist,
     wizardStep: employee.wizardStep,
     positionTitle: employee.positionTitle,
     department: employee.department,

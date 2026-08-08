@@ -70,6 +70,8 @@ export function normalizeCompensationForPayType(
         payType,
         ...EMPTY,
         salaryAmount: input.salaryAmount ?? null,
+        // Contracted standard hours for future ROE (does not affect gross).
+        defaultRegularHours: input.defaultRegularHours ?? 40,
       };
     case PayType.COMMISSION:
       return {

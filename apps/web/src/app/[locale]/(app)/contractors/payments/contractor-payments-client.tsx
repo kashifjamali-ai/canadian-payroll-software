@@ -1,15 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
 import { EmptyState } from "@/components/ui/empty-state";
+import { Checkbox } from "@/components/ui/checkbox";
 import { PageHeader } from "@/components/shell/page-header";
+import { apiFetch } from "@/lib/auth/fetch";
 
 type ContractorOption = {
   id: string;
   legalName: string;
   contractorNumber: string;
+  status?: string;
 };
 
 type PaymentRow = {
@@ -33,6 +36,13 @@ export function ContractorPaymentsClient({ locale }: { locale: string }) {
   const [taxYear, setTaxYear] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
+
+  const [batchOpen, setBatchOpen] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [amounts, setAmounts] = useState<Record<string, string>>({});
+  const [batchDescription, setBatchDescription] = useState("");
+  const [savingBatch, setSavingBatch] = useState(false);
+  const [batchMessage, setBatchMessage] = useState<string | null>(null);
 
   useEffect(() => {
     fetch("/api/contractors")
@@ -65,17 +75,160 @@ export function ContractorPaymentsClient({ locale }: { locale: string }) {
     new Set(payments.map((p) => p.taxYear).concat(new Date().getFullYear())),
   ).sort((a, b) => b - a);
 
+  const activeContractors = useMemo(
+    () => contractors.filter((c) => !c.status || c.status === "ACTIVE"),
+    [contractors],
+  );
+
+  function toggleContractor(id: string, on: boolean) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }
+
+  async function saveBatch() {
+    const rows = [...selected]
+      .map((id) => ({
+        contractorId: id,
+        amount: Number(amounts[id] || 0),
+      }))
+      .filter((r) => r.amount > 0);
+    if (rows.length === 0) {
+      setBatchMessage(t("batchAmountRequired"));
+      return;
+    }
+    setSavingBatch(true);
+    setBatchMessage(null);
+    const res = await apiFetch("/api/contractors/payments/batch", {
+      method: "POST",
+      body: JSON.stringify({
+        paidOn: new Date().toISOString(),
+        description: batchDescription.trim() || null,
+        payments: rows.map((r) => ({
+          contractorId: r.contractorId,
+          amount: r.amount,
+        })),
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    setSavingBatch(false);
+    if (!res.ok) {
+      setBatchMessage(data.error || t("batchFailed"));
+      return;
+    }
+    setBatchMessage(t("batchSaved", { count: data.count || rows.length }));
+    setSelected(new Set());
+    setAmounts({});
+    setBatchDescription("");
+    setBatchOpen(false);
+    load();
+  }
+
   return (
     <div className="stack">
       <PageHeader
         title={t("companyPaymentsTitle")}
         subtitle={t("companyPaymentsSubtitle")}
         actions={
-          <Link href="/contractors" className="button-secondary">
-            {t("backToList")}
-          </Link>
+          <div className="inline-actions">
+            <button
+              type="button"
+              className="button-secondary"
+              onClick={() => {
+                setBatchOpen((v) => !v);
+                setBatchMessage(null);
+              }}
+            >
+              {batchOpen ? t("cancelBatch") : t("batchPayTitle")}
+            </button>
+            <Link href="/contractors" className="button-secondary">
+              {t("backToList")}
+            </Link>
+          </div>
         }
       />
+
+      {batchMessage ? <p className="form-message">{batchMessage}</p> : null}
+
+      {batchOpen ? (
+        <section className="card stack">
+          <h2>{t("batchPayTitle")}</h2>
+          <p className="muted">{t("batchPayHelp")}</p>
+          <label>
+            {t("description")}
+            <input
+              value={batchDescription}
+              onChange={(e) => setBatchDescription(e.target.value)}
+              maxLength={200}
+              placeholder={t("batchDescriptionPlaceholder")}
+            />
+          </label>
+          <div className="table-wrap">
+            <table className="data-table data-table-compact">
+              <thead>
+                <tr>
+                  <th>{t("batchSelect")}</th>
+                  <th>{t("colName")}</th>
+                  <th>{t("amount")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {activeContractors.map((c) => (
+                  <tr key={c.id}>
+                    <td>
+                      <Checkbox
+                        checked={selected.has(c.id)}
+                        onChange={(e) => toggleContractor(c.id, e.target.checked)}
+                        aria-label={c.legalName}
+                      />
+                    </td>
+                    <td>
+                      <strong>{c.legalName}</strong>
+                      <div className="muted" style={{ fontSize: "0.85em" }}>
+                        {c.contractorNumber}
+                      </div>
+                    </td>
+                    <td>
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        disabled={!selected.has(c.id)}
+                        value={amounts[c.id] ?? ""}
+                        onChange={(e) =>
+                          setAmounts((prev) => ({ ...prev, [c.id]: e.target.value }))
+                        }
+                        aria-label={`${c.legalName} ${t("amount")}`}
+                      />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="wizard-actions">
+            <button
+              type="button"
+              className="button-secondary"
+              disabled={savingBatch}
+              onClick={() => setBatchOpen(false)}
+            >
+              {t("cancelBatch")}
+            </button>
+            <button
+              type="button"
+              className="button-primary"
+              disabled={savingBatch || selected.size === 0}
+              onClick={() => void saveBatch()}
+            >
+              {t("batchSave")}
+            </button>
+          </div>
+        </section>
+      ) : null}
 
       <section className="card stack">
         <div className="form-grid form-grid-compact form-grid-dense">

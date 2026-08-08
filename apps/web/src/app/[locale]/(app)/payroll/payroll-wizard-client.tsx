@@ -10,6 +10,10 @@ import { Popover } from "@/components/ui/popover";
 import { apiFetch } from "@/lib/auth/fetch";
 import { commissionRateAsPercentPoints } from "@/lib/payroll/commission";
 import { mockGrossPreview, mockStatutoryPreview } from "@/lib/payroll/mock-calc";
+import {
+  vacationAccruedForPeriod,
+  vacationPayoutForPeriod,
+} from "@/lib/payroll/vacation-pay";
 import { PAYROLL_FREQUENCIES } from "@/lib/payroll-options";
 import { PAYROLL_WIZARD_STEPS } from "@/lib/payroll/wizard-state";
 import type { PayLineItem } from "@/lib/payroll/pay-codes";
@@ -59,6 +63,9 @@ type PayItem = {
   salaryPeriodAmount: number | null;
   lineItems: PayLineItem[];
   grossPreview: number | null;
+  vacationPercent?: number | null;
+  vacationPayMethod?: string | null;
+  vacationRunningBalance?: number | null;
 };
 
 type WizardPayload = {
@@ -102,6 +109,7 @@ type WizardPayload = {
       name: string;
       reason: "draft" | "missing_pay_group" | "other_pay_group" | "payroll_inactive" | "not_active";
       payGroupName?: string | null;
+      missingChecklist?: Array<{ code: string; labelKey: string; fixHref: string }>;
     }>;
   };
   items: PayItem[];
@@ -319,9 +327,7 @@ function isPrimaryQuantityColumn(row: PayItem, col: ColumnDef) {
   return row.payType === "COMMISSION" && col.field === "commissionAmount";
 }
 
-function recomputeGross(row: PayItem) {
-  // Gross is earnings before voluntary deductions (RRSP, etc.).
-  // Statutory CPP/EI/tax are applied on Review via mockStatutoryPreview.
+function baseEarningsBeforeVacation(row: PayItem) {
   return mockGrossPreview({
     payType: row.payType,
     hourlyRate: row.hourlyRate,
@@ -339,6 +345,63 @@ function recomputeGross(row: PayItem) {
     statHolidayHours: row.statHolidayHours,
     bonusAmount: row.bonusAmount,
     commissionAmount: row.commissionAmount,
+    vacationPayout: 0,
+    otherIncome: row.otherIncome,
+    deductionAmount: 0,
+    benefitAmount: row.benefitAmount,
+    overtimeMultiplier: row.overtimeMultiplier ?? 1.5,
+  });
+}
+
+function vacationBreakdown(row: PayItem) {
+  const base = baseEarningsBeforeVacation(row);
+  const method = row.vacationPayMethod;
+  const payout = vacationPayoutForPeriod({
+    method,
+    vacationPercent: row.vacationPercent,
+    baseEarnings: base,
+  });
+  const accrued = vacationAccruedForPeriod({
+    method,
+    vacationPercent: row.vacationPercent,
+    baseEarnings: base,
+  });
+  return {
+    method,
+    percent: row.vacationPercent ?? null,
+    payout,
+    accrued,
+    runningBalance: Number(row.vacationRunningBalance || 0) + accrued,
+  };
+}
+
+function recomputeGross(row: PayItem) {
+  // Gross is earnings before voluntary deductions (RRSP, etc.).
+  // EACH_PAY vacation is included in gross; RETAINED accrues outside gross.
+  const base = baseEarningsBeforeVacation(row);
+  const payout = vacationPayoutForPeriod({
+    method: row.vacationPayMethod,
+    vacationPercent: row.vacationPercent,
+    baseEarnings: base,
+  });
+  return mockGrossPreview({
+    payType: row.payType,
+    hourlyRate: row.hourlyRate,
+    salaryAmount: row.salaryAmount,
+    perMileRate: row.perMileRate,
+    pieceRate: row.pieceRate,
+    pieceUnits: row.pieceUnits,
+    miles: row.miles,
+    basePayAmount: row.basePayAmount,
+    commissionRate: row.commissionRate,
+    salaryPeriodAmount: row.salaryPeriodAmount,
+    regularHours: row.regularHours,
+    overtimeHours: row.overtimeHours,
+    vacationHours: row.vacationHours,
+    statHolidayHours: row.statHolidayHours,
+    bonusAmount: row.bonusAmount,
+    commissionAmount: row.commissionAmount,
+    vacationPayout: payout,
     otherIncome: row.otherIncome,
     deductionAmount: 0,
     benefitAmount: row.benefitAmount,
@@ -406,6 +469,7 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
   const t = useTranslations("payrollWizard");
   const tOptions = useTranslations("options");
   const tReview = useTranslations("payrollReview");
+  const tEmployeesMissing = useTranslations("employees.missingChecklist");
   const router = useRouter();
   const searchParams = useSearchParams();
   const stepParam = Number(searchParams.get("step") || 0);
@@ -1221,10 +1285,26 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
                               group: row.payGroupName || "—",
                             })
                           : t(`exclusionReason.${row.reason}`)}
-                        {" · "}
-                        <Link href={`/employees/${row.id}`} className="button-link">
-                          {t("fixExcluded")}
-                        </Link>
+                        {row.missingChecklist && row.missingChecklist.length > 0 ? (
+                          <div className="missing-checklist">
+                            <span className="muted">{t("missingPrefix")} </span>
+                            {row.missingChecklist.map((item, idx) => (
+                              <span key={item.code}>
+                                {idx > 0 ? ", " : null}
+                                <Link href={item.fixHref} className="button-link">
+                                  {tEmployeesMissing(item.labelKey)}
+                                </Link>
+                              </span>
+                            ))}
+                          </div>
+                        ) : (
+                          <>
+                            {" · "}
+                            <Link href={`/employees/${row.id}`} className="button-link">
+                              {t("fixExcluded")}
+                            </Link>
+                          </>
+                        )}
                       </li>
                     ))}
                   </ul>
@@ -1423,10 +1503,27 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
                                 />
                               </label>
                             ) : (
-                              <span className="muted" title={t("salaryAmount")}>
-                                —
+                              <span className="muted" title={t("standardHours")}>
+                                {t("standardHours")}: {row.defaultRegularHours ?? 40}
                               </span>
                             )}
+                            {row.payType === "PER_MILE" || row.payType === "COMMISSION" ? (
+                              <label className="payroll-qty-cell">
+                                <span className="payroll-qty-label muted">{t("hoursWorked")}</span>
+                                <input
+                                  type="number"
+                                  min={0}
+                                  step={0.25}
+                                  disabled={locked}
+                                  aria-label={`${row.name} ${t("hoursWorked")}`}
+                                  value={row.regularHours || 0}
+                                  onChange={(e) => {
+                                    const value = Number(e.target.value) || 0;
+                                    patchItem(row.employeeId, { regularHours: value });
+                                  }}
+                                />
+                              </label>
+                            ) : null}
                           </td>
                           {activeColumns.map((col) => (
                             <td key={col.id}>
@@ -1809,8 +1906,16 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
                 <>
                   <dt>{t("salaryAmount")}</dt>
                   <dd>{money(primaryFieldMeta(detailsRow).value, locale)}</dd>
+                  <dt>{t("standardHours")}</dt>
+                  <dd>{detailsRow.defaultRegularHours ?? 40}</dd>
                 </>
               )}
+              {detailsRow.payType === "PER_MILE" || detailsRow.payType === "COMMISSION" ? (
+                <>
+                  <dt>{t("hoursWorked")}</dt>
+                  <dd>{detailsRow.regularHours || 0}</dd>
+                </>
+              ) : null}
               {ADDABLE_COLUMNS.filter(
                 (c) => getColumnValue(detailsRow, c) > 0 && !isPrimaryQuantityColumn(detailsRow, c),
               ).flatMap((col) => [
@@ -1821,24 +1926,50 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
                     : money(getColumnValue(detailsRow, col), locale)}
                 </dd>,
               ])}
+              {(() => {
+                const vac = vacationBreakdown(detailsRow);
+                if (vac.method === "EACH_PAY" && vac.payout > 0) {
+                  return [
+                    <dt key="vac-pay-dt">{t("vacationPaidThisPeriod")}</dt>,
+                    <dd key="vac-pay-dd">{money(vac.payout, locale)}</dd>,
+                  ];
+                }
+                if (vac.method === "RETAINED") {
+                  return [
+                    <dt key="vac-acc-dt">{t("vacationAccruedThisPeriod")}</dt>,
+                    <dd key="vac-acc-dd">{money(vac.accrued, locale)}</dd>,
+                    <dt key="vac-bal-dt">{t("vacationRunningBalance")}</dt>,
+                    <dd key="vac-bal-dd">{vac.runningBalance}</dd>,
+                  ];
+                }
+                return null;
+              })()}
               <dt>{t("grossPay")}</dt>
-              <dd>{money(detailsRow.grossPreview ?? 0, locale)}</dd>
-              <dt>{t("tax")}</dt>
-              <dd>
-                {money(
-                  (() => {
-                    const s = mockStatutoryPreview(detailsRow.grossPreview ?? 0);
-                    return s.tax + s.cpp + s.ei;
-                  })(),
-                  locale,
-                )}
-              </dd>
+              <dd>{money(detailsRow.grossPreview ?? recomputeGross(detailsRow), locale)}</dd>
+              {(() => {
+                const s = mockStatutoryPreview(
+                  detailsRow.grossPreview ?? recomputeGross(detailsRow),
+                );
+                return (
+                  <>
+                    <dt>{t("cpp")}</dt>
+                    <dd>{money(s.cpp, locale)}</dd>
+                    <dt>{t("ei")}</dt>
+                    <dd>{money(s.ei, locale)}</dd>
+                    <dt>{t("tax")}</dt>
+                    <dd>{money(s.tax, locale)}</dd>
+                  </>
+                );
+              })()}
               <dt>{t("deductions")}</dt>
               <dd>{money(deductionTotal(detailsRow), locale)}</dd>
               <dt>{t("netPay")}</dt>
               <dd>{money(employeeNet(detailsRow), locale)}</dd>
             </dl>
             <p className="field-hint">{t("estimateNote")}</p>
+            {detailsRow.payType === "PER_MILE" || detailsRow.payType === "COMMISSION" ? (
+              <p className="field-hint">{t("hoursWorkedComplianceNote")}</p>
+            ) : null}
           </div>
         </div>
       ) : null}

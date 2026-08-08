@@ -10,6 +10,8 @@ import { commissionRateAsPercentPoints } from "@/lib/payroll/commission";
 import { PageHeader } from "@/components/shell/page-header";
 import { StatusBadge, toneForEmployeeStatus } from "@/components/shell/status-badge";
 
+type MissingItem = { code: string; labelKey: string; fixHref: string };
+
 type Employee = {
   id: string;
   employeeNumber: string;
@@ -31,6 +33,7 @@ type Employee = {
   payrollActive: boolean;
   payGroupId?: string | null;
   payGroupName?: string | null;
+  missingChecklist?: MissingItem[];
 };
 
 function formatRate(emp: Employee, locale: string) {
@@ -150,6 +153,7 @@ function EmployeeRowActions({
 
 export function EmployeesClient({ locale }: { locale: string }) {
   const t = useTranslations("employees");
+  const tMissing = useTranslations("employees.missingChecklist");
   const tOptions = useTranslations("options");
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [loading, setLoading] = useState(true);
@@ -281,6 +285,19 @@ export function EmployeesClient({ locale }: { locale: string }) {
                 <td className="col-optional">{emp.employeeNumber}</td>
                 <td>
                   <Link href={`/employees/${emp.id}`}>{emp.name}</Link>
+                  {emp.isDraft || emp.status === "DRAFT" ? (
+                    <div className="missing-checklist">
+                      <span className="muted">{t("missingPrefix")} </span>
+                      {(emp.missingChecklist || []).map((item, idx) => (
+                        <span key={item.code}>
+                          {idx > 0 ? ", " : null}
+                          <Link href={item.fixHref} className="button-link">
+                            {tMissing(item.labelKey)}
+                          </Link>
+                        </span>
+                      ))}
+                    </div>
+                  ) : null}
                 </td>
                 <td>
                   <StatusBadge

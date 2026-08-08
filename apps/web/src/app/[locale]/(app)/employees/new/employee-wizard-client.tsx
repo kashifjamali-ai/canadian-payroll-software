@@ -255,7 +255,8 @@ export function EmployeeWizardClient({ resumeId }: { resumeId?: string }) {
       pieceRate: null,
       perMileRate: null,
       basePayAmount: null,
-      defaultRegularHours: payType === PayType.HOURLY ? 40 : null,
+      defaultRegularHours:
+        payType === PayType.HOURLY || payType === PayType.SALARY ? 40 : null,
       overtimeMultiplier: payType === PayType.HOURLY ? DEFAULT_OVERTIME_MULTIPLIER : null,
     });
     setForm((prev) => ({
@@ -788,16 +789,29 @@ export function EmployeeWizardClient({ resumeId }: { resumeId?: string }) {
               </>
             ) : null}
             {usesSalaryFields(String(form.payType ?? "HOURLY")) ? (
-              <label>
-                {t("salaryAmount")}
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={String(form.salaryAmount ?? "")}
-                  onChange={(e) => setField("salaryAmount", e.target.value)}
-                />
-              </label>
+              <>
+                <label>
+                  {t("salaryAmount")}
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={String(form.salaryAmount ?? "")}
+                    onChange={(e) => setField("salaryAmount", e.target.value)}
+                  />
+                </label>
+                <label>
+                  {t("standardHours")}
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.25"
+                    value={String(form.defaultRegularHours ?? "40")}
+                    onChange={(e) => setField("defaultRegularHours", e.target.value)}
+                  />
+                  <span className="field-hint">{t("standardHoursHint")}</span>
+                </label>
+              </>
             ) : null}
             {usesCommissionFields(String(form.payType ?? "HOURLY")) ? (
               <>

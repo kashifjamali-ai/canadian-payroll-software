@@ -2454,11 +2454,18 @@ a.dashboard-widget:hover {
   gap: 0.35rem;
 }
 
-.payroll-exclusion-list .button-link {
+.payroll-exclusion-list .button-link,
+.missing-checklist .button-link {
   display: inline;
   padding: 0;
   border: 0;
   background: none;
+}
+
+.missing-checklist {
+  margin-top: 0.2rem;
+  font-size: 0.85rem;
+  line-height: 1.35;
 }
 
 .payroll-employee-row {
@@ -3329,13 +3336,17 @@ a.dashboard-widget:hover {
 }
 
 .contractor-wizard-form {
-  gap: 0.5rem 0.85rem;
+  gap: 0.4rem 0.75rem;
 }
 
 .contractor-address-row {
   display: grid;
   grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 0.9fr);
-  gap: 0.5rem 0.85rem;
+  gap: 0.4rem 0.75rem;
+}
+
+.contractor-wizard .form-grid-compact {
+  gap: 0.4rem 0.75rem;
 }
 
 .contractor-wizard-actions {
@@ -3361,22 +3372,42 @@ a.dashboard-widget:hover {
 }
 
 @media print {
-  .app-shell-nav,
-  .app-topbar,
-  .sidebar,
-  .page-header-actions,
-  .wizard-actions,
-  .inline-actions,
-  .button-primary,
-  .button-secondary,
-  .button-link,
-  .timeline,
-  nav,
-  aside {
-    display: none !important;
+  /* Dedicated receipt document — hide app chrome; show only the receipt. */
+  body * {
+    visibility: hidden !important;
   }
 
   .contractor-payment-receipt,
+  .contractor-payment-receipt * {
+    visibility: visible !important;
+  }
+
+  .contractor-payment-receipt {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    border: none !important;
+    box-shadow: none !important;
+    background: #fff !important;
+    overflow: visible;
+  }
+
+  .contractor-receipt-banner {
+    background: #085041 !important;
+    color: #fff !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .contractor-receipt-banner .button-secondary,
+  .contractor-payment-receipt .wizard-actions,
+  .contractor-receipt-no-print {
+    display: none !important;
+  }
+
   .contractor-receipt-print {
     box-shadow: none !important;
     border: none !important;
@@ -3384,6 +3415,10 @@ a.dashboard-widget:hover {
 
   .contractor-receipt-company p {
     margin: 0;
+  }
+
+  @page {
+    margin: 12mm;
   }
 }
 

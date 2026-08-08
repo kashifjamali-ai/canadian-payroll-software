@@ -82,7 +82,11 @@ export async function GET(request: Request) {
   const employees = await prisma.employee.findMany({
     where,
     orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
-    include: { payGroup: { select: { id: true, name: true } } },
+    include: {
+      payGroup: { select: { id: true, name: true } },
+      banking: true,
+      taxProfile: true,
+    },
   });
 
   return jsonOk({
