@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -29,6 +30,7 @@ type PaymentRow = {
 
 export function ContractorPaymentsClient({ locale }: { locale: string }) {
   const t = useTranslations("contractors");
+  const searchParams = useSearchParams();
   const [contractors, setContractors] = useState<ContractorOption[]>([]);
   const [payments, setPayments] = useState<PaymentRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -37,7 +39,9 @@ export function ContractorPaymentsClient({ locale }: { locale: string }) {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
 
-  const [batchOpen, setBatchOpen] = useState(false);
+  const [batchOpen, setBatchOpen] = useState(
+    () => searchParams.get("batch") === "1" || searchParams.get("batch") === "true",
+  );
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [amounts, setAmounts] = useState<Record<string, string>>({});
   const [batchDescription, setBatchDescription] = useState("");

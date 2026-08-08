@@ -419,6 +419,16 @@ export async function approvePayRun(
     },
   });
 
+  // Estimate pay stubs + YTD ledgers (Sprint 2 mock statutory — Sprint 3/4 replaces).
+  const { buildPayStubPayload } = await import("@/lib/payroll/pay-stub");
+  for (const item of payRun.items) {
+    await buildPayStubPayload({
+      companyId,
+      payRunId,
+      employeeId: item.employeeId,
+    }).catch(() => null);
+  }
+
   // Close the period so the completed run cannot be reopened as "current".
   await prisma.payPeriod.update({
     where: { id: payRun.payPeriodId },

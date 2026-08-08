@@ -3,8 +3,8 @@
 import type { ReactNode } from "react";
 
 /**
- * Label + control + reserved helper slot so 2-column form rows stay aligned
- * when only one side has hint/validation text.
+ * Label + control + optional helper. Empty help collapses (no reserved gap).
+ * Pair alignment when a hint is present is handled by `.form-pair-row` CSS.
  */
 export function FormField({
   label,
@@ -21,7 +21,7 @@ export function FormField({
     <label className={["form-field", className].filter(Boolean).join(" ")}>
       <span className="form-field-label">{label}</span>
       <div className="form-field-control">{children}</div>
-      <div className="form-field-help">{hint}</div>
+      {hint ? <div className="form-field-help">{hint}</div> : null}
     </label>
   );
 }

@@ -171,7 +171,7 @@ export function EmployerDashboardClient({ locale }: { locale: string }) {
           <Link href={action.href} className="button-primary">
             {t("runPayroll")}
           </Link>
-          <Link href="/contractors" className="button-secondary">
+          <Link href="/contractors/payments?batch=1" className="button-secondary">
             {t("payContractors")}
           </Link>
           <Link href="/employees/new" className="button-secondary">

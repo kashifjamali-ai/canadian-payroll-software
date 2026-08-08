@@ -681,7 +681,9 @@ a.payment-history-amount:hover {
 
 .form-field {
   display: grid;
-  grid-template-rows: auto auto minmax(2.75rem, auto);
+  /* Label + control + optional help — do NOT reserve empty help height globally
+   * (that caused ~2.75rem gaps on Company/Contractors/Employees/Payroll forms). */
+  grid-template-rows: auto auto auto;
   gap: 0.3rem;
   align-content: start;
   align-self: stretch;
@@ -698,16 +700,23 @@ a.payment-history-amount:hover {
 }
 
 /*
- * Reserved help slot under every field. Use with .form-pair-row (or a 2-col
- * grid) so the paired field keeps the same row height when only one side has
- * hint/validation text.
+ * Help slot collapses when empty. Only reserve height inside .form-pair-row when
+ * a real hint/warn is present, so 2-col pairs stay aligned without blank gaps.
  */
 .form-field-help {
   display: grid;
   gap: 0.15rem;
-  min-height: 2.75rem;
+  min-height: 0;
   align-content: start;
   font-size: 0.85rem;
+}
+
+.form-field-help:empty {
+  display: none;
+}
+
+.form-pair-row .form-field:has(.field-hint, .field-warn) .form-field-help {
+  min-height: 1.35rem;
 }
 
 .form-field-help .field-hint,
@@ -734,13 +743,18 @@ a.payment-history-amount:hover {
   }
 }
 
-/* Plain labels in compact grids: same reserved help track pattern. */
+/* Plain labels in compact grids: label + control only (no reserved empty track). */
 .form-grid-compact > label:not(.form-field) {
   display: grid;
-  grid-template-rows: auto auto minmax(2.75rem, auto);
+  grid-template-rows: auto auto;
   gap: 0.3rem;
   align-content: start;
   align-self: stretch;
+}
+
+/* Optional hint under a plain compact label — only when present. */
+.form-grid-compact > label:not(.form-field):has(> .field-hint, > .field-warn) {
+  grid-template-rows: auto auto auto;
 }
 
 .stack {
@@ -3211,17 +3225,120 @@ a.dashboard-widget:hover {
   gap: 0.35rem 0.75rem;
 }
 
-.payroll-qty-cell {
+/* Enter Pay quantity: label + value on one horizontal line; two-field rows stay tight. */
+.payroll-qty-inline {
   display: flex;
   flex-direction: column;
-  gap: 0.2rem;
-  align-items: stretch;
+  gap: 0.18rem;
+  min-width: 0;
+}
+
+.payroll-qty-line {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+  min-width: 0;
+  font-size: 0.85rem;
+  line-height: 1.2;
+}
+
+.payroll-qty-line > span:first-child {
+  flex: 0 0 auto;
+  color: var(--muted);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.payroll-qty-line input {
+  width: 5.75rem;
+  min-width: 0;
+  min-height: 1.9rem;
+  padding: 0.2rem 0.4rem;
+  font-size: 0.9rem;
+}
+
+.payroll-enter-table tbody tr {
+  border-bottom: 1px solid var(--line);
+}
+
+.payroll-enter-table tbody tr:last-child {
+  border-bottom: 0;
+}
+
+.payroll-enter-table td {
+  vertical-align: middle;
+  padding: 0.55rem 0.55rem;
+}
+
+/* Legacy class kept for any leftover markup — same inline behaviour. */
+.payroll-qty-cell {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.4rem;
 }
 
 .payroll-qty-label {
-  font-size: 0.75rem;
+  font-size: 0.85rem;
   font-weight: 600;
   letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+/* Review step: inline expandable pay details (multi-expand, no modal). */
+.payroll-review-row {
+  cursor: pointer;
+}
+
+.payroll-review-row:hover td {
+  background: color-mix(in srgb, var(--brand) 4%, transparent);
+}
+
+.payroll-review-expand-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 0.35rem;
+  background: var(--surface);
+  color: var(--brand-strong);
+  cursor: pointer;
+  font-size: 0.85rem;
+  line-height: 1;
+}
+
+.payroll-review-expand-btn[aria-expanded="true"] {
+  background: color-mix(in srgb, var(--brand) 12%, var(--surface));
+}
+
+.payroll-review-detail-row td {
+  padding: 0;
+  background: color-mix(in srgb, var(--brand) 3%, var(--surface));
+  border-bottom: 1px solid var(--line);
+}
+
+.payroll-review-detail {
+  padding: 0.75rem 1rem 0.9rem;
+}
+
+.payroll-review-detail .review-dl {
+  margin: 0;
+}
+
+.payroll-review-ytd {
+  margin-top: 0.65rem;
+  padding-top: 0.55rem;
+  border-top: 1px dashed var(--line);
+}
+
+.payroll-review-ytd h3 {
+  margin: 0 0 0.35rem;
+  font-size: 0.9rem;
 }
 
 .dashboard-autorun {
@@ -3392,6 +3509,166 @@ a.dashboard-widget:hover {
   align-self: flex-start;
 }
 
+/* Employee pay stub (Sprint 2 estimate layout — Sprint 4 design target). */
+.pay-stub-card {
+  max-width: 720px;
+}
+
+.pay-stub-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+.pay-stub-header {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.1rem 1.25rem;
+  margin: -1rem -1rem 0;
+  border-radius: 0.65rem 0.65rem 0 0;
+  background: var(--brand-strong, #085041);
+  color: #fff;
+}
+
+.pay-stub-brand {
+  margin: 0;
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+
+.pay-stub-company {
+  margin: 0.2rem 0 0;
+  color: #9fe1cb;
+}
+
+.pay-stub-meta {
+  margin: 0.15rem 0 0;
+  font-size: 0.85rem;
+  color: #9fe1cb;
+}
+
+.pay-stub-header-right {
+  text-align: right;
+}
+
+.pay-stub-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.pay-stub-identity {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.25rem;
+  padding: 1rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.pay-stub-employee-name {
+  margin: 0.15rem 0;
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.pay-stub-period-dl {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+}
+
+.pay-stub-period-dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: 0.9rem;
+}
+
+.pay-stub-period-dl dt {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.pay-stub-period-dl dd {
+  margin: 0;
+  text-align: right;
+}
+
+.pay-stub-section-title {
+  margin: 0.9rem 0 0.4rem;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.pay-stub-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+.pay-stub-table th,
+.pay-stub-table td {
+  padding: 0.35rem 0;
+  border-top: 1px solid var(--line);
+  vertical-align: top;
+}
+
+.pay-stub-table th {
+  color: var(--muted);
+  font-weight: 500;
+  font-size: 0.8rem;
+}
+
+.pay-stub-table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.pay-stub-total-row td {
+  font-weight: 600;
+}
+
+.pay-stub-net {
+  margin: 0.85rem 0;
+  padding: 0.75rem 1rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-radius: 0.5rem;
+  background: color-mix(in srgb, var(--ok, #0f6a4d) 14%, var(--surface));
+  color: var(--brand-strong);
+}
+
+.pay-stub-net strong {
+  font-size: 1.25rem;
+}
+
+.pay-stub-footer-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.25rem;
+  border-top: 1px solid var(--line);
+  padding-top: 0.35rem;
+}
+
+.pay-stub-footnote {
+  margin-top: 0.75rem;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.pay-stub-footnote p {
+  margin: 0.2rem 0;
+}
+
+@media (max-width: 720px) {
+  .pay-stub-identity,
+  .pay-stub-footer-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media print {
   /* Dedicated receipt document — hide app chrome; show only the receipt. */
   body * {
@@ -3399,11 +3676,14 @@ a.dashboard-widget:hover {
   }
 
   .contractor-payment-receipt,
-  .contractor-payment-receipt * {
+  .contractor-payment-receipt *,
+  .pay-stub-card,
+  .pay-stub-card * {
     visibility: visible !important;
   }
 
-  .contractor-payment-receipt {
+  .contractor-payment-receipt,
+  .pay-stub-card {
     position: absolute;
     left: 0;
     top: 0;
@@ -3416,7 +3696,8 @@ a.dashboard-widget:hover {
     overflow: visible;
   }
 
-  .contractor-receipt-banner {
+  .contractor-receipt-banner,
+  .pay-stub-header {
     background: #085041 !important;
     color: #fff !important;
     -webkit-print-color-adjust: exact;
@@ -3425,7 +3706,9 @@ a.dashboard-widget:hover {
 
   .contractor-receipt-banner .button-secondary,
   .contractor-payment-receipt .wizard-actions,
-  .contractor-receipt-no-print {
+  .contractor-receipt-no-print,
+  .pay-stub-actions,
+  .no-print {
     display: none !important;
   }
 

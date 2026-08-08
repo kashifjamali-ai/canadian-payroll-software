@@ -304,6 +304,9 @@ export function ContractorsClient({ locale }: { locale: string }) {
         actions={
           !wizardOpen ? (
             <div className="inline-actions">
+              <Link href="/contractors/payments?batch=1" className="button-primary">
+                {t("batchPayTitle")}
+              </Link>
               <Link href="/contractors/payments" className="button-secondary">
                 {t("companyPaymentsTitle")}
               </Link>

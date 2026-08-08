@@ -28,6 +28,10 @@ import {
   type PayrollWizardState,
 } from "@/lib/payroll/wizard-state";
 import { remittanceDueDate, remittanceRuleLabelKey } from "@/lib/payroll/remittance-due";
+import {
+  addCurrentPeriodToYtd,
+  estimateYtdForEmployees,
+} from "@/lib/payroll/ytd-estimates";
 import { isPayrollFrequency } from "@/lib/payroll-options";
 import { prisma } from "@/lib/prisma";
 
@@ -444,6 +448,39 @@ async function buildWizardPayload(companyId: string) {
     employeeIds: selectedIds.filter((id) => !excludedIds.includes(id)),
   });
 
+  const calendarYear = payRun.payPeriod.payDate.getFullYear();
+  const priorYtd = await estimateYtdForEmployees({
+    companyId,
+    employeeIds: groupItems.map((item) => item.employeeId),
+    calendarYear,
+    excludePayRunId: payRun.id,
+  });
+  const ytdByEmployeeId: Record<
+    string,
+    { grossPay: number; cpp: number; ei: number; tax: number; netPay: number; calendarYear: number }
+  > = {};
+  for (const item of groupItems) {
+    const gross = Number(item.grossPreview || 0);
+    const statutory = mockStatutoryPreview(gross);
+    const deductions = Number(item.deductionAmount || 0);
+    const net = Math.max(0, statutory.netPay - deductions);
+    const prior = priorYtd.get(item.employeeId) || {
+      grossPay: 0,
+      cpp: 0,
+      ei: 0,
+      tax: 0,
+      netPay: 0,
+      calendarYear,
+    };
+    ytdByEmployeeId[item.employeeId] = addCurrentPeriodToYtd(prior, {
+      gross,
+      cpp: statutory.cpp,
+      ei: statutory.ei,
+      tax: statutory.tax,
+      net,
+    });
+  }
+
   return {
     payRun: serializePayRunContext({
       ...payRun,
@@ -489,6 +526,7 @@ async function buildWizardPayload(companyId: string) {
     })),
     eligibility,
     items: groupItems.map(serializePayrollItem),
+    ytdByEmployeeId,
     totals: {
       ...totals,
       employeeCount: includedItems.length,
