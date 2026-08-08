@@ -1933,6 +1933,57 @@ a.dashboard-widget:hover {
   }
 }
 
+.wizard-progress {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.wizard-progress-fill {
+  height: 100%;
+  background: var(--ok);
+  transition: width 0.2s ease;
+}
+
+.report-index-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.report-index-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  text-align: left;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  padding: 0.7rem 0.85rem;
+  background: transparent;
+  cursor: pointer;
+}
+
+.report-index-row:hover,
+.report-index-row[data-active="true"] {
+  border-color: var(--line);
+  background: #f8faf9;
+}
+
+.report-index-copy {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.report-index-copy strong {
+  font-size: 0.98rem;
+}
+
 /* Payroll guided wizard */
 .payroll-wizard {
   gap: 1rem;

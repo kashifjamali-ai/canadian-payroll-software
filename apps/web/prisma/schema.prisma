@@ -976,6 +976,8 @@ model Contractor {
   paymentTerms     String?
   defaultRate      Decimal?         @db.Decimal(12, 4)
   rateUnit         String?
+  gstHstRegistered Boolean          @default(false)
+  gstHstNumber     String?
   notes            String?
   status           ContractorStatus @default(ACTIVE)
   archivedAt       DateTime?

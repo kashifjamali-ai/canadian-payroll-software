@@ -1029,7 +1029,11 @@
         "title": "T4A and Filing History",
         "description": "Requires contractor payments first — open Contractors to record payees and payments."
       }
-    }
+    },
+    "closeReport": "Close",
+    "pickReportHint": "Select a report above to open its detail here.",
+    "contractorPrerequisite": "Contractors first",
+    "t4aContractorFirst": "T4A reporting reads contractor payments. Add contractors and record payments before filing."
   },
   "branding": {
     "title": "ਬ੍ਰਾਂਡਿੰਗ",
@@ -1479,7 +1483,37 @@
     "paymentFailed": "Unable to save payment.",
     "paymentSaved": "Payment saved.",
     "noPayments": "No payments recorded yet.",
-    "taxYear": "Tax year"
+    "taxYear": "Tax year",
+    "stepOf": "Step {current} of {total}",
+    "steps": {
+      "info": "Contractor info",
+      "tax": "Tax & business",
+      "payment": "Payment terms",
+      "review": "Review"
+    },
+    "back": "Back",
+    "next": "Next",
+    "cancelWizard": "Cancel",
+    "saveContractor": "Save contractor",
+    "contactName": "Contact name",
+    "email": "Email",
+    "phone": "Phone",
+    "addressLine1": "Address",
+    "city": "City",
+    "postalCode": "Postal code",
+    "sinLast3": "SIN (last 3)",
+    "sinLast3Hint": "For sole proprietors without a BN",
+    "gstHstRegistered": "GST/HST registered",
+    "gstHstNumber": "GST/HST number",
+    "yes": "Yes",
+    "no": "No",
+    "rateUnit": "Payment type",
+    "rateFixed": "Fixed fee",
+    "rateHourly": "Hourly",
+    "ratePerProject": "Per project",
+    "ratePerMile": "Per mile",
+    "defaultRate": "Rate / fee",
+    "closePayments": "Close"
   },
   "customReport": {
     "title": "ਕਸਟਮ ਰਿਪੋਰਟ ਬਿਲਡਰ",

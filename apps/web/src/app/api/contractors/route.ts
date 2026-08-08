@@ -21,6 +21,8 @@ const createSchema = z.object({
   paymentTerms: z.string().trim().max(80).optional().nullable(),
   defaultRate: z.number().min(0).optional().nullable(),
   rateUnit: z.string().trim().max(40).optional().nullable(),
+  gstHstRegistered: z.boolean().optional(),
+  gstHstNumber: z.string().trim().max(40).optional().nullable(),
   notes: z.string().trim().max(1000).optional().nullable(),
   status: z.nativeEnum(ContractorStatus).optional(),
 });
@@ -42,8 +44,13 @@ function serialize(c: {
   paymentTerms: string | null;
   defaultRate: unknown;
   rateUnit: string | null;
+  gstHstRegistered?: boolean;
+  gstHstNumber?: string | null;
   status: ContractorStatus;
   provinceCode: string | null;
+  addressLine1?: string | null;
+  city?: string | null;
+  postalCode?: string | null;
   createdAt: Date;
 }) {
   return {
@@ -58,8 +65,13 @@ function serialize(c: {
     paymentTerms: c.paymentTerms,
     defaultRate: c.defaultRate != null ? Number(c.defaultRate) : null,
     rateUnit: c.rateUnit,
+    gstHstRegistered: Boolean(c.gstHstRegistered),
+    gstHstNumber: c.gstHstNumber ?? null,
     status: c.status,
     provinceCode: c.provinceCode,
+    addressLine1: c.addressLine1 ?? null,
+    city: c.city ?? null,
+    postalCode: c.postalCode ?? null,
     createdAt: c.createdAt.toISOString(),
   };
 }
@@ -114,6 +126,8 @@ export async function POST(request: Request) {
       paymentTerms: data.paymentTerms ?? null,
       defaultRate: data.defaultRate ?? null,
       rateUnit: data.rateUnit ?? null,
+      gstHstRegistered: data.gstHstRegistered ?? false,
+      gstHstNumber: data.gstHstRegistered ? data.gstHstNumber ?? null : null,
       notes: data.notes ?? null,
       status: data.status ?? ContractorStatus.ACTIVE,
     },
