@@ -19,6 +19,8 @@ type DashboardData = {
   pendingInvitationCount: number;
   payrollStatus: string | null;
   payrollDomainStatus: string | null;
+  payrollStep: "enter" | "review" | "complete" | null;
+  payrollWizardStep: number | null;
   currentPayRunLocked: boolean;
   nextPayDate: string | null;
   recentPayrollRuns: {
@@ -31,16 +33,46 @@ type DashboardData = {
   }[];
 };
 
-function nextPayrollAction(domainStatus: string | null, locked: boolean) {
-  if (!domainStatus) return { href: "/payroll", labelKey: "startPayroll" as const };
-  if (domainStatus === "REVIEW") return { href: "/payroll?step=4", labelKey: "reviewPayroll" as const };
-  if (locked || domainStatus === "COMPLETED" || domainStatus === "VOIDED" || domainStatus === "REVERSED") {
-    return { href: "/payroll/complete", labelKey: "viewFinalized" as const };
+type NextStepAction =
+  | "start"
+  | "payGroup"
+  | "employees"
+  | "enter"
+  | "review"
+  | "approve"
+  | "done";
+
+function resolveNextStep(data: DashboardData | null): {
+  action: NextStepAction;
+  href: string;
+  wizardStep: number;
+} {
+  if (!data?.payrollDomainStatus) {
+    return { action: "start", href: "/payroll", wizardStep: 1 };
   }
-  if (domainStatus === "DRAFT" || domainStatus === "ENTER_PAY") {
-    return { href: "/payroll", labelKey: "continuePayroll" as const };
+
+  const domain = data.payrollDomainStatus;
+  if (
+    data.currentPayRunLocked ||
+    domain === "COMPLETED" ||
+    domain === "VOIDED" ||
+    domain === "REVERSED" ||
+    domain === "APPROVED"
+  ) {
+    return { action: "done", href: "/payroll/complete", wizardStep: 5 };
   }
-  return { href: "/payroll", labelKey: "startPayroll" as const };
+
+  if (domain === "REVIEW") {
+    return { action: "review", href: "/payroll?step=4", wizardStep: 4 };
+  }
+
+  const wizardStep = Math.min(Math.max(data.payrollWizardStep ?? 1, 1), 5);
+  const actions: NextStepAction[] = ["payGroup", "employees", "enter", "review", "approve"];
+  return {
+    action: actions[wizardStep - 1] ?? "enter",
+    href: `/payroll?step=${wizardStep}`,
+    wizardStep,
+  };
 }
 
 function formatDate(iso: string | null, locale: string) {
@@ -59,7 +91,6 @@ function formatMoney(n: number, locale: string) {
 export function EmployerDashboardClient({ locale }: { locale: string }) {
   const t = useTranslations("dashboard");
   const tNav = useTranslations("nav");
-  const tWorkflow = useTranslations("payrollWorkflow");
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [autoBusy, setAutoBusy] = useState(false);
@@ -85,30 +116,61 @@ export function EmployerDashboardClient({ locale }: { locale: string }) {
 
   const domainStatus = data?.payrollDomainStatus ?? null;
   const statusLabel = domainStatus ? t(`status.${domainStatus}` as "status.DRAFT") : t("statusNone");
-  const action = nextPayrollAction(domainStatus, Boolean(data?.currentPayRunLocked));
+  const next = resolveNextStep(data);
+  const ctaLabel =
+    next.action === "start"
+      ? t("runPayroll")
+      : next.action === "done"
+        ? t("viewFinalizedPayroll")
+        : t("continuePayroll");
 
   return (
-    <div className="stack">
-      <PageHeader title={t("welcome")} />
+    <div className="stack dashboard-employer">
+      <PageHeader title={t("welcome")} subtitle={t("beginnerSubtitle")} />
 
-      <section className="card stack" aria-label={t("currentPayrollStatus")}>
-        <div className="page-header">
-          <div>
-            <h2>{t("currentPayrollStatus")}</h2>
-            <p className="muted" style={{ margin: "0.2rem 0 0" }}>
-              {loading ? "…" : (data?.upcomingPayroll?.label ?? t("statusNone"))}
-              {" · "}
-              {t("nextPayrollDate")}: {loading ? "…" : formatDate(data?.nextPayDate ?? null, locale)}
+      <section className="card stack dashboard-run-payroll" aria-label={t("runPayroll")}>
+        <div className="dashboard-run-top">
+          <div className="stack-xs">
+            <p className="dashboard-run-kicker muted">{t("nextUp")}</p>
+            <h2>
+              {loading ? t("loading") : t(`nextStepActions.${next.action}` as "nextStepActions.start")}
+            </h2>
+            <p className="muted dashboard-run-help">
+              {loading
+                ? "…"
+                : t(`nextStepHelp.${next.action}` as "nextStepHelp.start")}
             </p>
           </div>
           {!loading && domainStatus ? (
             <StatusBadge label={statusLabel} tone={toneForPayRunStatus(domainStatus)} />
           ) : null}
         </div>
+
+        <div className="dashboard-run-meta muted">
+          <span>
+            {t("currentPeriod")}:{" "}
+            <strong>{loading ? "…" : (data?.upcomingPayroll?.label ?? t("statusNone"))}</strong>
+          </span>
+          <span>
+            {t("nextPayrollDate")}:{" "}
+            <strong>{loading ? "…" : formatDate(data?.nextPayDate ?? null, locale)}</strong>
+          </span>
+          {next.action !== "start" && next.action !== "done" ? (
+            <span>
+              {t("wizardProgress", { current: next.wizardStep, total: 5 })}
+            </span>
+          ) : null}
+        </div>
+
         <div className="quick-actions">
-          <Link href={action.href} className="button-primary">
-            {tWorkflow(action.labelKey)}
+          <Link href={next.href} className="button-primary">
+            {ctaLabel}
           </Link>
+          {next.action !== "start" && next.action !== "done" ? (
+            <Link href="/payroll" className="button-secondary">
+              {t("openWizard")}
+            </Link>
+          ) : null}
         </div>
       </section>
 
@@ -151,7 +213,7 @@ export function EmployerDashboardClient({ locale }: { locale: string }) {
       <section className="card stack">
         <h2>{t("quickActions")}</h2>
         <div className="quick-actions">
-          <Link href="/employees/new" className="button-primary">
+          <Link href="/employees/new" className="button-secondary">
             {t("addEmployee")}
           </Link>
         </div>
@@ -189,7 +251,6 @@ export function EmployerDashboardClient({ locale }: { locale: string }) {
           </div>
         </details>
       </section>
-
     </div>
   );
 }
