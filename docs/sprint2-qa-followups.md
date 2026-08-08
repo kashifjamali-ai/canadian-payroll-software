@@ -1,18 +1,27 @@
 # Sprint 2 QA follow-ups (consolidated report)
 
-## #1 Compensation — Salary / Per Mile confirmation
+## #1 / #23 Compensation + Per Mile / Commission gross
 
-**Resolved.** Mid-pass failures on salary/per-mile wizard saves were caused by `normalizeCompensationForPayType` writing `overtimeEligible: null` into a non-nullable Prisma `Boolean`. Fix: non-hourly types write `false`.
+**Resolved (reopened as #23).** Root causes for Rate $0 / Gross $0 on Per Mile and Commission:
 
-Automated coverage in `npm run test:sprint2`:
+1. Enter Pay showed only `hourlyRate` / `salaryAmount` as Rate (cleared for those pay types).
+2. Gross preview ignored miles / commission primary entry for those types (and double-counted commission extras).
+3. `POST /api/payroll/hours` wiped scalar `commissionAmount` whenever `lineItems: []` was sent.
+
+Fixes: pay-type-aware Rate + primary field (miles / commission amount), `mockGrossPreview` PER_MILE = rate×miles and COMMISSION = basePay+commissionAmount, hours API merges scalar earnings with line items, serialize exposes `perMileRate` / `commissionRate` / `basePayAmount`.
+
+Automated coverage:
 
 - `compensation-clear-hourly-on-commission`
 - `compensation-stale-hourly-not-restored`
 - `compensation-overtime-multiplier-hourly`
-- `employee-wizard-salary`
-- `employee-wizard-per-mile`
+- `employee-wizard-salary` / `employee-wizard-per-mile` / `employee-wizard-commission`
+- `payroll-gross-per-mile-rate-times-miles`
+- `payroll-gross-commission-base-plus-amount`
 
-Manual re-check still useful: Hourly → save → Commission → save → Hourly (rate stays cleared); Salary and Per Mile persist independently.
+## #24 Payroll History View
+
+**Resolved.** View links to `/payroll/history/[payRunId]` (read-only detail of that run’s items). Drafts still Resume to the wizard. Covered by `payroll-history-detail-readonly`.
 
 ## #3 Mobile / responsive — what “smoke polish” covered
 
