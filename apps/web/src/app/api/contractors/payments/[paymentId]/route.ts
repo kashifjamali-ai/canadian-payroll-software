@@ -1,5 +1,6 @@
 import { jsonError, jsonOk } from "@/lib/api";
 import { getApiTenant, requirePermission } from "@/lib/api-tenant";
+import { ensureContractorReceiptNumbers } from "@/lib/contractors/receipt-number";
 import { prisma } from "@/lib/prisma";
 
 /** Single contractor payment receipt — shared by per-contractor and company-wide history. */
@@ -15,6 +16,8 @@ export async function GET(
   if (viewError) return viewError;
 
   const companyId = ctx!.activeCompany.id;
+  await ensureContractorReceiptNumbers(companyId);
+
   const payment = await prisma.contractorPayment.findFirst({
     where: { id: paymentId, companyId },
     include: {
@@ -34,6 +37,7 @@ export async function GET(
     select: {
       legalName: true,
       operatingName: true,
+      businessNumber: true,
       addressLine1: true,
       addressLine2: true,
       city: true,
@@ -45,6 +49,7 @@ export async function GET(
   return jsonOk({
     payment: {
       id: payment.id,
+      receiptNumber: payment.receiptNumber,
       paidOn: payment.paidOn.toISOString(),
       amount: Number(payment.amount),
       description: payment.description,
@@ -55,6 +60,7 @@ export async function GET(
         ? {
             legalName: company.legalName,
             operatingName: company.operatingName,
+            businessNumber: company.businessNumber,
             addressLine1: company.addressLine1,
             addressLine2: company.addressLine2,
             city: company.city,

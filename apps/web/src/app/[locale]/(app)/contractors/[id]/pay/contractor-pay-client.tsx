@@ -25,11 +25,14 @@ type Contractor = {
 
 type Payment = {
   id: string;
+  receiptNumber?: string | null;
   paidOn: string;
   amount: number;
   description: string | null;
   invoiceRef: string | null;
   taxYear: number;
+  contractorName?: string;
+  contractorNumber?: string;
 };
 
 function quantityLabelKey(rateUnit: string | null) {
@@ -174,18 +177,13 @@ export function ContractorPayClient({
           locale={locale}
           payment={receipt}
           actions={
-            <>
-              <button
-                type="button"
-                className="button-secondary"
-                onClick={() => setReceipt(null)}
-              >
-                {t("recordAnother")}
-              </button>
-              <Link href="/contractors" className="button-primary">
-                {t("backToList")}
-              </Link>
-            </>
+            <button
+              type="button"
+              className="button-primary"
+              onClick={() => setReceipt(null)}
+            >
+              {t("recordAnother")}
+            </button>
           }
         />
       ) : (
@@ -237,17 +235,18 @@ export function ContractorPayClient({
         {payments.length === 0 ? (
           <p className="muted">{t("noPayments")}</p>
         ) : (
-          <ul className="timeline">
+          <ul className="timeline payment-history-list">
             {payments.map((p) => (
               <li key={p.id} className="timeline-item">
                 <span className="timeline-dot" aria-hidden />
-                <div>
-                  <Link href={`/contractors/payments/${p.id}`} className="button-link">
-                    <strong>{money(p.amount)}</strong>
+                <div className="payment-history-row">
+                  <Link href={`/contractors/payments/${p.id}`} className="payment-history-amount">
+                    {money(p.amount)}
                   </Link>
                   <p className="timeline-meta muted">
-                    {new Date(p.paidOn).toLocaleDateString(locale)}
-                    {p.description ? ` · ${p.description}` : ""}
+                    {p.contractorName || contractor.legalName}
+                    {p.receiptNumber ? ` · ${p.receiptNumber}` : ""}
+                    {` · ${new Date(p.paidOn).toLocaleDateString(locale)}`}
                     {` · ${t("taxYear")} ${p.taxYear}`}
                   </p>
                 </div>

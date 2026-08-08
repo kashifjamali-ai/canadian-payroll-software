@@ -14,6 +14,7 @@ type ContractorOption = {
 
 type PaymentRow = {
   id: string;
+  receiptNumber?: string | null;
   paidOn: string;
   amount: number;
   description: string | null;
@@ -124,6 +125,7 @@ export function ContractorPaymentsClient({ locale }: { locale: string }) {
                 <tr>
                   <th>{t("paidOn")}</th>
                   <th>{t("colName")}</th>
+                  <th>{t("receiptNumber")}</th>
                   <th>{t("amount")}</th>
                   <th>{t("description")}</th>
                   <th>{t("taxYear")}</th>
@@ -135,12 +137,13 @@ export function ContractorPaymentsClient({ locale }: { locale: string }) {
                   <tr key={p.id}>
                     <td>{new Date(p.paidOn).toLocaleDateString(locale)}</td>
                     <td>
-                      {p.contractorName}
+                      <strong>{p.contractorName}</strong>
                       <div className="muted" style={{ fontSize: "0.85em" }}>
                         {p.contractorNumber}
                       </div>
                     </td>
-                    <td>{money(p.amount)}</td>
+                    <td>{p.receiptNumber || "—"}</td>
+                    <td className="payment-history-amount-cell">{money(p.amount)}</td>
                     <td>{p.description || "—"}</td>
                     <td>{p.taxYear}</td>
                     <td>

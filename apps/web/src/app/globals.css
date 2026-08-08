@@ -652,6 +652,81 @@ select {
   color: var(--brand-strong);
 }
 
+/* Plain text links (amounts in history) — never inherit bordered button-link look */
+a.payment-history-amount,
+.payment-history-amount {
+  display: inline;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  border-radius: 0;
+  color: var(--ink);
+  font-weight: 700;
+  font-size: 1rem;
+  text-decoration: none;
+}
+
+a.payment-history-amount:hover {
+  color: var(--brand-strong);
+  text-decoration: underline;
+}
+
+.payment-history-row {
+  min-width: 0;
+}
+
+.payment-history-amount-cell {
+  font-weight: 700;
+}
+
+.form-field {
+  display: grid;
+  grid-template-rows: auto auto minmax(2.75rem, auto);
+  gap: 0.3rem;
+  align-content: start;
+  min-width: 0;
+  font-size: 0.92rem;
+}
+
+.form-field-label {
+  font-weight: 500;
+}
+
+.form-field-control {
+  min-width: 0;
+}
+
+.form-field-help {
+  display: grid;
+  gap: 0.15rem;
+  min-height: 2.75rem;
+  align-content: start;
+  font-size: 0.85rem;
+}
+
+.form-field-help .field-hint,
+.form-field-help .field-warn {
+  margin: 0;
+}
+
+/* Subgrid: paired FormFields share label/control/help row heights across columns. */
+.form-grid-compact > .form-field {
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-row: span 3;
+  gap: 0.3rem;
+  align-content: start;
+  min-width: 0;
+}
+
+/* Plain labels: reserve a help track so 2-col rows stay roughly aligned. */
+.form-grid-compact > label:not(.form-field) {
+  display: grid;
+  grid-template-rows: auto auto minmax(2.75rem, auto);
+  gap: 0.3rem;
+  align-content: start;
+}
+
 .stack {
   display: grid;
   gap: 0.75rem;
@@ -3279,4 +3354,79 @@ a.dashboard-widget:hover {
   .contractor-receipt-company p {
     margin: 0;
   }
+}
+
+.contractor-payment-receipt {
+  padding: 0;
+  overflow: hidden;
+}
+
+.contractor-receipt-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+  padding: 1rem 1.25rem;
+  background: #085041;
+  color: #fff;
+}
+
+.contractor-receipt-banner-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.contractor-receipt-banner-ref {
+  margin: 0.25rem 0 0;
+  font-size: 0.85rem;
+  color: #9fe1cb;
+}
+
+.contractor-receipt-banner .button-secondary {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.35);
+  color: #fff;
+}
+
+.contractor-receipt-print {
+  padding: 1.15rem 1.25rem 0.25rem;
+  display: grid;
+  gap: 1rem;
+}
+
+.contractor-receipt-company-name {
+  margin: 0;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.contractor-receipt-company p {
+  margin: 0.1rem 0 0;
+}
+
+.contractor-receipt-amount {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+  margin: 0;
+  padding: 0.85rem 1rem;
+  border-radius: 10px;
+  background: rgba(15, 106, 77, 0.1);
+}
+
+.contractor-receipt-amount strong {
+  font-size: 1.55rem;
+  font-weight: 700;
+  color: var(--brand-strong);
+  letter-spacing: -0.01em;
+}
+
+.contractor-receipt-meta {
+  margin: 0;
+}
+
+.contractor-payment-receipt .wizard-actions {
+  padding: 0 1.25rem 1.15rem;
 }

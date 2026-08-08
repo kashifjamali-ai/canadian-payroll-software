@@ -1,5 +1,6 @@
 import { jsonError, jsonOk } from "@/lib/api";
 import { getApiTenant, requirePermission } from "@/lib/api-tenant";
+import { ensureContractorReceiptNumbers } from "@/lib/contractors/receipt-number";
 import { prisma } from "@/lib/prisma";
 
 /**
@@ -31,6 +32,8 @@ export async function GET(request: Request) {
     if (!Number.isNaN(d.getTime())) paidOnFilter.lte = d;
   }
 
+  await ensureContractorReceiptNumbers(companyId);
+
   const payments = await prisma.contractorPayment.findMany({
     where: {
       companyId,
@@ -54,6 +57,7 @@ export async function GET(request: Request) {
   return jsonOk({
     payments: payments.map((p) => ({
       id: p.id,
+      receiptNumber: p.receiptNumber,
       paidOn: p.paidOn.toISOString(),
       amount: Number(p.amount),
       description: p.description,

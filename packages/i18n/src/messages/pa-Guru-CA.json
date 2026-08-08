@@ -1554,6 +1554,7 @@
     "quantityProjects": "Projects",
     "quantityUnits": "Quantity",
     "receiptTitle": "Payment receipt",
+    "receiptNumber": "Receipt #",
     "paidOn": "Paid on",
     "recordAnother": "Record another payment",
     "backToList": "Back to contractors",

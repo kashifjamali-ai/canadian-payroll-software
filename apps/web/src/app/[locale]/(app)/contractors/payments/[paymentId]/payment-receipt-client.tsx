@@ -69,17 +69,12 @@ export function PaymentReceiptClient({
         locale={locale}
         payment={payment}
         actions={
-          <>
-            <Link
-              href={`/contractors/${payment.contractor.id}/pay`}
-              className="button-secondary"
-            >
-              {t("recordAnother")}
-            </Link>
-            <Link href="/contractors/payments" className="button-primary">
-              {t("companyPaymentsTitle")}
-            </Link>
-          </>
+          <Link
+            href={`/contractors/${payment.contractor.id}/pay`}
+            className="button-primary"
+          >
+            {t("recordAnother")}
+          </Link>
         }
       />
     </div>

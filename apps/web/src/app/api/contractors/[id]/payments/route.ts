@@ -4,6 +4,10 @@ import { jsonError, jsonOk } from "@/lib/api";
 import { getApiTenant, requirePermission } from "@/lib/api-tenant";
 import { recordActivity } from "@/lib/activity";
 import { requestMeta } from "@/lib/auth/session";
+import {
+  allocateContractorReceiptNumber,
+  ensureContractorReceiptNumbers,
+} from "@/lib/contractors/receipt-number";
 import { prisma } from "@/lib/prisma";
 
 const paymentSchema = z.object({
@@ -32,8 +36,13 @@ export async function GET(
   });
   if (!contractor) return jsonError("Contractor not found.", 404);
 
+  await ensureContractorReceiptNumbers(companyId);
+
   const payments = await prisma.contractorPayment.findMany({
     where: { contractorId: id, companyId },
+    include: {
+      contractor: { select: { id: true, legalName: true, contractorNumber: true } },
+    },
     orderBy: { paidOn: "desc" },
     take: 100,
   });
@@ -41,11 +50,15 @@ export async function GET(
   return jsonOk({
     payments: payments.map((p) => ({
       id: p.id,
+      receiptNumber: p.receiptNumber,
       paidOn: p.paidOn.toISOString(),
       amount: Number(p.amount),
       description: p.description,
       invoiceRef: p.invoiceRef,
       taxYear: p.taxYear,
+      contractorId: p.contractorId,
+      contractorName: p.contractor.legalName,
+      contractorNumber: p.contractor.contractorNumber,
     })),
   });
 }
@@ -76,6 +89,8 @@ export async function POST(
 
   const paidOn = new Date(parsed.data.paidOn);
   const taxYear = parsed.data.taxYear ?? paidOn.getUTCFullYear();
+  await ensureContractorReceiptNumbers(companyId);
+  const receiptNumber = await allocateContractorReceiptNumber(companyId);
 
   const payment = await prisma.contractorPayment.create({
     data: {
@@ -86,6 +101,7 @@ export async function POST(
       amount: parsed.data.amount,
       description: parsed.data.description ?? null,
       invoiceRef: parsed.data.invoiceRef ?? null,
+      receiptNumber,
     },
   });
 
@@ -103,11 +119,15 @@ export async function POST(
   return jsonOk({
     payment: {
       id: payment.id,
+      receiptNumber: payment.receiptNumber,
       paidOn: payment.paidOn.toISOString(),
       amount: Number(payment.amount),
       description: payment.description,
       invoiceRef: payment.invoiceRef,
       taxYear: payment.taxYear,
+      contractorId: contractor.id,
+      contractorName: contractor.legalName,
+      contractorNumber: contractor.contractorNumber,
     },
   });
 }

@@ -1524,6 +1524,7 @@
     "quantityProjects": "项目",
     "quantityUnits": "数量",
     "receiptTitle": "付款回执",
+    "receiptNumber": "收据编号",
     "paidOn": "付款日期",
     "recordAnother": "再记一笔付款",
     "backToList": "返回承包商",

@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 
 export type PaymentReceiptData = {
   id: string;
+  receiptNumber?: string | null;
   paidOn: string;
   amount: number;
   description: string | null;
@@ -16,6 +17,7 @@ export type PaymentReceiptData = {
   company: {
     legalName: string;
     operatingName?: string | null;
+    businessNumber?: string | null;
     addressLine1?: string | null;
     addressLine2?: string | null;
     city?: string | null;
@@ -23,6 +25,20 @@ export type PaymentReceiptData = {
     postalCode?: string | null;
   } | null;
 };
+
+function companyLetterhead(company: PaymentReceiptData["company"]) {
+  if (!company) return [];
+  const name =
+    company.operatingName && company.operatingName !== company.legalName
+      ? `${company.legalName} · ${company.operatingName}`
+      : company.legalName;
+  const street = [company.addressLine1, company.addressLine2].filter(Boolean).join(", ");
+  const locality = [company.city, company.provinceCode, company.postalCode]
+    .filter(Boolean)
+    .join(" ");
+  const bn = company.businessNumber ? `BN ${company.businessNumber}` : null;
+  return [name, street || null, locality || null, bn].filter(Boolean) as string[];
+}
 
 export function PaymentReceiptCard({
   locale,
@@ -38,15 +54,7 @@ export function PaymentReceiptCard({
     style: "currency",
     currency: "CAD",
   }).format(payment.amount);
-
-  const companyLines = [
-    payment.company?.legalName,
-    payment.company?.addressLine1,
-    payment.company?.addressLine2,
-    [payment.company?.city, payment.company?.provinceCode, payment.company?.postalCode]
-      .filter(Boolean)
-      .join(" "),
-  ].filter(Boolean);
+  const letterhead = companyLetterhead(payment.company);
 
   function printReceipt() {
     window.print();
@@ -54,24 +62,43 @@ export function PaymentReceiptCard({
 
   return (
     <section className="card stack contractor-payment-receipt" aria-live="polite">
-      <div className="page-header" style={{ marginBottom: 0 }}>
-        <h2>{t("receiptTitle")}</h2>
+      <div className="contractor-receipt-banner">
+        <div>
+          <p className="contractor-receipt-banner-title">{t("receiptTitle")}</p>
+          {payment.receiptNumber ? (
+            <p className="contractor-receipt-banner-ref">
+              {t("receiptNumber")}: {payment.receiptNumber}
+            </p>
+          ) : null}
+        </div>
         <button type="button" className="button-secondary button-compact" onClick={printReceipt}>
           {t("printReceipt")}
         </button>
       </div>
 
       <div className="contractor-receipt-print">
-        {companyLines.length ? (
+        {letterhead.length ? (
           <div className="contractor-receipt-company">
-            {companyLines.map((line) => (
-              <p key={String(line)} className="muted">
+            {letterhead.map((line, idx) => (
+              <p key={`${idx}-${line}`} className={idx === 0 ? "contractor-receipt-company-name" : "muted"}>
                 {line}
               </p>
             ))}
           </div>
         ) : null}
-        <dl className="review-dl">
+
+        <p className="contractor-receipt-amount" aria-label={t("amount")}>
+          <span className="muted">{t("amount")}</span>
+          <strong>{money}</strong>
+        </p>
+
+        <dl className="review-dl contractor-receipt-meta">
+          {payment.receiptNumber ? (
+            <>
+              <dt>{t("receiptNumber")}</dt>
+              <dd>{payment.receiptNumber}</dd>
+            </>
+          ) : null}
           <dt>{t("colName")}</dt>
           <dd>
             {payment.contractor.legalName}
@@ -79,8 +106,6 @@ export function PaymentReceiptCard({
               ? ` · ${payment.contractor.contractorNumber}`
               : ""}
           </dd>
-          <dt>{t("amount")}</dt>
-          <dd>{money}</dd>
           <dt>{t("description")}</dt>
           <dd>{payment.description || "—"}</dd>
           <dt>{t("taxYear")}</dt>
