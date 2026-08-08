@@ -854,6 +854,108 @@ async function main() {
   });
   !result.response.ok ? pass("cra-reject-bad-bn") : fail("cra-reject-bad-bn", "bad BN accepted");
 
+  // QA #23 — Per Mile / Commission rate persist + gross calc end-to-end
+  result = await api(`/api/employees/${mileId}`);
+  const mileEmp = result.data.employee;
+  Number(mileEmp?.perMileRate) === 0.58 && mileEmp?.payType === "PER_MILE"
+    ? pass("per-mile-rate-persisted-on-employee")
+    : fail("per-mile-rate-persisted-on-employee", JSON.stringify(mileEmp));
+
+  result = await api("/api/payroll/hours", {
+    method: "POST",
+    body: JSON.stringify({
+      items: [
+        {
+          employeeId: mileId,
+          regularHours: 0,
+          miles: 100,
+          lineItems: [],
+        },
+      ],
+    }),
+  });
+  result.response.ok
+    ? pass("payroll-hours-per-mile-save")
+    : fail("payroll-hours-per-mile-save", JSON.stringify(result.data));
+
+  result = await api("/api/payroll/hours");
+  const mileItem = (result.data.items || []).find((i) => i.employeeId === mileId);
+  Number(mileItem?.perMileRate) === 0.58 &&
+  Number(mileItem?.miles) === 100 &&
+  Math.abs(Number(mileItem?.grossPreview) - 58) < 0.001
+    ? pass("payroll-gross-per-mile-rate-times-miles")
+    : fail("payroll-gross-per-mile-rate-times-miles", JSON.stringify(mileItem));
+
+  result = await api("/api/employees/draft", { method: "POST", body: "{}" });
+  const commissionId = result.data.employee?.id;
+  await api(`/api/employees/${commissionId}/wizard`, {
+    method: "PATCH",
+    body: JSON.stringify({
+      step: "personal",
+      payload: {
+        firstName: "Casey",
+        lastName: "Commission",
+        sin: generateValidTestSin(4),
+        provinceCode: "BC",
+      },
+    }),
+  });
+  await api(`/api/employees/${commissionId}/wizard`, {
+    method: "PATCH",
+    body: JSON.stringify({
+      step: "employment",
+      payload: {
+        positionTitle: "Sales",
+        hireDate: new Date().toISOString(),
+        status: "ACTIVE",
+      },
+    }),
+  });
+  result = await api(`/api/employees/${commissionId}/wizard`, {
+    method: "PATCH",
+    body: JSON.stringify({
+      step: "compensation",
+      payload: {
+        payType: "COMMISSION",
+        commissionRate: 0.1,
+        basePayAmount: 200,
+      },
+    }),
+  });
+  result.response.ok
+    ? pass("employee-wizard-commission")
+    : fail("employee-wizard-commission", JSON.stringify(result.data));
+  result = await api(`/api/employees/${commissionId}/finalize`, { method: "POST", body: "{}" });
+  result.response.ok
+    ? pass("employee-finalize-commission")
+    : fail("employee-finalize-commission", JSON.stringify(result.data));
+
+  result = await api("/api/payroll/hours", {
+    method: "POST",
+    body: JSON.stringify({
+      items: [
+        {
+          employeeId: commissionId,
+          regularHours: 0,
+          commissionAmount: 350,
+          lineItems: [],
+        },
+      ],
+    }),
+  });
+  result.response.ok
+    ? pass("payroll-hours-commission-save")
+    : fail("payroll-hours-commission-save", JSON.stringify(result.data));
+
+  result = await api("/api/payroll/hours");
+  const commissionItem = (result.data.items || []).find((i) => i.employeeId === commissionId);
+  Number(commissionItem?.commissionRate) === 0.1 &&
+  Number(commissionItem?.basePayAmount) === 200 &&
+  Number(commissionItem?.commissionAmount) === 350 &&
+  Math.abs(Number(commissionItem?.grossPreview) - 550) < 0.001
+    ? pass("payroll-gross-commission-base-plus-amount")
+    : fail("payroll-gross-commission-base-plus-amount", JSON.stringify(commissionItem));
+
   // Vacation payout persistence + scoped validate
   result = await api("/api/payroll/hours", {
     method: "POST",
@@ -898,6 +1000,26 @@ async function main() {
   result.response.ok && result.data.redirectTo === "/payroll/review"
     ? pass("payroll-save-review-redirect")
     : fail("payroll-save-review-redirect", JSON.stringify(result.data));
+
+  // QA #24 — History View opens this specific run (read-only), not a new wizard
+  const approvedPayRunId = result.data.payRunId;
+  result = await api("/api/payroll/wizard", {
+    method: "POST",
+    body: JSON.stringify({ action: "approve" }),
+  });
+  result.response.ok
+    ? pass("payroll-approve-for-history-view")
+    : fail("payroll-approve-for-history-view", JSON.stringify(result.data));
+
+  result = await api(`/api/payroll/history/${approvedPayRunId}`);
+  const historyDetail = result.data;
+  result.response.ok &&
+  historyDetail.run?.id === approvedPayRunId &&
+  historyDetail.run?.readOnly === true &&
+  Array.isArray(historyDetail.items) &&
+  historyDetail.items.some((i) => i.employeeId === draftId)
+    ? pass("payroll-history-detail-readonly")
+    : fail("payroll-history-detail-readonly", JSON.stringify(historyDetail));
 
   // Tenant isolation: accountant cannot read employer employee
   clearJar();

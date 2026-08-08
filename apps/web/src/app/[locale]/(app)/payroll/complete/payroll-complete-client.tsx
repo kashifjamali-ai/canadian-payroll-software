@@ -192,7 +192,10 @@ export function PayrollCompleteClient({ locale }: { locale: string }) {
                           </>
                         ) : null}
                         {!run.canDelete ? (
-                          <Link href="/payroll" className="button-link">
+                          <Link
+                            href={`/payroll/history/${run.id}`}
+                            className="button-link"
+                          >
                             {t("view")}
                           </Link>
                         ) : null}

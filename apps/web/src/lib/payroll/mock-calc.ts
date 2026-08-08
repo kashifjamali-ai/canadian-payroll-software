@@ -12,6 +12,7 @@ export function mockGrossPreview(input: {
   pieceUnits?: number;
   miles?: number;
   salaryPeriodAmount?: number | null;
+  basePayAmount?: number | null;
   regularHours?: number;
   overtimeHours?: number;
   vacationHours?: number;
@@ -40,6 +41,7 @@ export function mockGrossPreview(input: {
   const other = Number(input.otherIncome || 0);
   const deduction = Number(input.deductionAmount || 0);
   const benefit = Number(input.benefitAmount || 0);
+  const basePay = Number(input.basePayAmount || 0);
   const piece = Number(input.pieceRate || 0) * Number(input.pieceUnits || 0);
   const mileEarnings = Number(input.perMileRate || 0) * Number(input.miles || 0);
   const salarySlice =
@@ -53,11 +55,13 @@ export function mockGrossPreview(input: {
   if (payType === "SALARY") {
     earnings = salarySlice + rate * ot * otMult;
   } else if (payType === "PER_MILE") {
-    earnings = mileEarnings + rate * regular;
+    // Primary earnings = mileage rate × miles (not hourly × hours).
+    earnings = mileEarnings;
   } else if (payType === "PIECEWORK") {
     earnings = piece;
   } else if (payType === "COMMISSION") {
-    earnings = commission;
+    // Period commission amount + optional base pay. Do not double-count commission below.
+    earnings = basePay + commission;
   } else {
     earnings =
       rate * regular +
@@ -67,9 +71,12 @@ export function mockGrossPreview(input: {
       rate * sickH;
   }
 
-  return round2(
-    earnings + bonus + commission + vacation + expense + other + benefit - deduction,
-  );
+  const extras =
+    payType === "COMMISSION"
+      ? bonus + vacation + expense + other + benefit - deduction
+      : bonus + commission + vacation + expense + other + benefit - deduction;
+
+  return round2(earnings + extras);
 }
 
 function round2(n: number) {

@@ -35,12 +35,18 @@ type PayItem = {
   payType: string;
   hourlyRate: number;
   salaryAmount: number;
+  perMileRate?: number | null;
+  pieceRate?: number | null;
+  commissionRate?: number | null;
+  basePayAmount?: number | null;
   defaultRegularHours: number | null;
   overtimeMultiplier?: number;
   regularHours: number;
   overtimeHours: number;
   vacationHours: number;
   statHolidayHours: number;
+  miles?: number;
+  pieceUnits?: number;
   bonusAmount: number;
   commissionAmount: number;
   vacationPayout: number;
@@ -230,12 +236,66 @@ function deductionTotal(row: PayItem) {
   return fromLines > 0 ? fromLines : Number(row.deductionAmount || 0);
 }
 
+function displayRate(row: PayItem) {
+  if (row.payType === "SALARY") return row.salaryAmount || 0;
+  if (row.payType === "PER_MILE") return row.perMileRate || 0;
+  if (row.payType === "PIECEWORK") return row.pieceRate || 0;
+  if (row.payType === "COMMISSION") return row.commissionRate || 0;
+  return row.hourlyRate || 0;
+}
+
+function primaryFieldMeta(row: PayItem): {
+  field: "regularHours" | "salaryPeriodAmount" | "miles" | "pieceUnits" | "commissionAmount";
+  labelKey: "regularHours" | "salaryAmount" | "miles" | "pieceUnits" | "commissionAmount";
+  step: number;
+  value: number;
+} {
+  if (row.payType === "SALARY") {
+    return {
+      field: "salaryPeriodAmount",
+      labelKey: "salaryAmount",
+      step: 0.01,
+      value: row.salaryPeriodAmount ?? 0,
+    };
+  }
+  if (row.payType === "PER_MILE") {
+    return { field: "miles", labelKey: "miles", step: 0.1, value: row.miles ?? 0 };
+  }
+  if (row.payType === "PIECEWORK") {
+    return {
+      field: "pieceUnits",
+      labelKey: "pieceUnits",
+      step: 0.1,
+      value: row.pieceUnits ?? 0,
+    };
+  }
+  if (row.payType === "COMMISSION") {
+    return {
+      field: "commissionAmount",
+      labelKey: "commissionAmount",
+      step: 0.01,
+      value: row.commissionAmount || 0,
+    };
+  }
+  return {
+    field: "regularHours",
+    labelKey: "regularHours",
+    step: 0.25,
+    value: row.regularHours,
+  };
+}
+
 function recomputeGross(row: PayItem) {
   // Gross is earnings before voluntary deductions (RRSP, etc.).
   return mockGrossPreview({
     payType: row.payType,
     hourlyRate: row.hourlyRate,
     salaryAmount: row.salaryAmount,
+    perMileRate: row.perMileRate,
+    pieceRate: row.pieceRate,
+    pieceUnits: row.pieceUnits,
+    miles: row.miles,
+    basePayAmount: row.basePayAmount,
     salaryPeriodAmount: row.salaryPeriodAmount,
     regularHours: row.regularHours,
     overtimeHours: row.overtimeHours,
@@ -624,6 +684,9 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
           vacationHours: row.vacationHours,
           statHolidayHours: row.statHolidayHours,
           sickHours: 0,
+          miles: row.miles ?? 0,
+          pieceUnits: row.pieceUnits ?? 0,
+          pieceRate: row.pieceRate ?? null,
           bonusAmount: row.bonusAmount,
           commissionAmount: row.commissionAmount,
           vacationPayout: row.vacationPayout,
@@ -1257,7 +1320,7 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
                   </thead>
                   <tbody>
                     {items.map((row) => {
-                      const isSalary = row.payType === "SALARY";
+                      const primary = primaryFieldMeta(row);
                       return (
                         <tr key={row.employeeId}>
                           <td>
@@ -1266,27 +1329,18 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
                               <span className="muted">{payTypeLabel(row.payType)}</span>
                             </div>
                           </td>
-                          <td className="tabular">
-                            {isSalary
-                              ? money(row.salaryAmount || 0, locale)
-                              : money(row.hourlyRate || 0, locale)}
-                          </td>
+                          <td className="tabular">{money(displayRate(row), locale)}</td>
                           <td>
                             <input
                               type="number"
                               min={0}
-                              step={isSalary ? 0.01 : 0.25}
+                              step={primary.step}
                               disabled={locked}
-                              aria-label={isSalary ? t("salaryAmount") : t("regularHours")}
-                              value={isSalary ? (row.salaryPeriodAmount ?? 0) : row.regularHours}
+                              aria-label={t(primary.labelKey)}
+                              value={primary.value}
                               onChange={(e) => {
                                 const value = Number(e.target.value) || 0;
-                                patchItem(
-                                  row.employeeId,
-                                  isSalary
-                                    ? { salaryPeriodAmount: value }
-                                    : { regularHours: value },
-                                );
+                                patchItem(row.employeeId, { [primary.field]: value });
                               }}
                             />
                           </td>
@@ -1662,13 +1716,13 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
               <dd>
                 {detailsRow.name} · {payTypeLabel(detailsRow.payType)}
               </dd>
-              <dt>
-                {detailsRow.payType === "SALARY" ? t("salaryAmount") : t("regularHours")}
-              </dt>
+              <dt>{t("colRate")}</dt>
+              <dd>{money(displayRate(detailsRow), locale)}</dd>
+              <dt>{t(primaryFieldMeta(detailsRow).labelKey)}</dt>
               <dd>
-                {detailsRow.payType === "SALARY"
-                  ? money(detailsRow.salaryPeriodAmount ?? 0, locale)
-                  : detailsRow.regularHours}
+                {detailsRow.payType === "SALARY" || detailsRow.payType === "COMMISSION"
+                  ? money(primaryFieldMeta(detailsRow).value, locale)
+                  : primaryFieldMeta(detailsRow).value}
               </dd>
               {ADDABLE_COLUMNS.filter((c) => getColumnValue(detailsRow, c) > 0).flatMap((col) => [
                 <dt key={`${col.id}-dt`}>{t(col.labelKey)}</dt>,

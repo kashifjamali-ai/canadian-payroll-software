@@ -123,6 +123,8 @@ export async function GET() {
       salaryAmount: e.salaryAmount ? Number(e.salaryAmount) : null,
       perMileRate: e.perMileRate ? Number(e.perMileRate) : null,
       pieceRate: e.pieceRate ? Number(e.pieceRate) : null,
+      commissionRate: e.commissionRate ? Number(e.commissionRate) : null,
+      basePayAmount: e.basePayAmount ? Number(e.basePayAmount) : null,
       defaultRegularHours: e.defaultRegularHours ? Number(e.defaultRegularHours) : null,
       overtimeMultiplier: e.overtimeMultiplier ? Number(e.overtimeMultiplier) : 1.5,
     })),
@@ -163,18 +165,34 @@ export async function POST(request: Request) {
     const rate = item.hourlyRate ?? (employee.hourlyRate ? Number(employee.hourlyRate) : 0);
     const pieceRate = item.pieceRate ?? (employee.pieceRate ? Number(employee.pieceRate) : 0);
     const lineItems = (item.lineItems ?? []) as PayLineItem[];
-    const amounts =
+    // Wizard sends scalar earnings (bonus/commission/…) plus optional lineItems for
+    // deductions. Prefer line-derived amounts when present; otherwise keep scalars
+    // so empty lineItems[] does not wipe primary commission / bonus entry.
+    const fromLines =
       item.lineItems !== undefined
         ? amountsFromLineItems(lineItems, item.vacationPayout)
-        : {
-            bonusAmount: item.bonusAmount,
-            commissionAmount: item.commissionAmount,
-            expenseReimbursement: item.expenseReimbursement,
-            otherIncome: item.otherIncome,
-            deductionAmount: item.deductionAmount,
-            benefitAmount: item.benefitAmount,
-            vacationPayout: item.vacationPayout,
-          };
+        : null;
+    const amounts = {
+      bonusAmount:
+        fromLines && fromLines.bonusAmount > 0 ? fromLines.bonusAmount : item.bonusAmount,
+      commissionAmount:
+        fromLines && fromLines.commissionAmount > 0
+          ? fromLines.commissionAmount
+          : item.commissionAmount,
+      expenseReimbursement:
+        fromLines && fromLines.expenseReimbursement > 0
+          ? fromLines.expenseReimbursement
+          : item.expenseReimbursement,
+      otherIncome:
+        fromLines && fromLines.otherIncome > 0 ? fromLines.otherIncome : item.otherIncome,
+      deductionAmount:
+        fromLines && fromLines.deductionAmount > 0
+          ? fromLines.deductionAmount
+          : item.deductionAmount,
+      benefitAmount:
+        fromLines && fromLines.benefitAmount > 0 ? fromLines.benefitAmount : item.benefitAmount,
+      vacationPayout: item.vacationPayout,
+    };
 
     const grossPreview = mockGrossPreview({
       payType: employee.payType,
@@ -185,6 +203,7 @@ export async function POST(request: Request) {
       pieceUnits: item.pieceUnits,
       miles: item.miles,
       salaryPeriodAmount: item.salaryPeriodAmount,
+      basePayAmount: employee.basePayAmount ? Number(employee.basePayAmount) : null,
       regularHours: item.regularHours,
       overtimeHours: item.overtimeHours,
       vacationHours: item.vacationHours,

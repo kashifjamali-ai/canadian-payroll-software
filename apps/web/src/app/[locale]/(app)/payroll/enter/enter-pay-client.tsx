@@ -23,6 +23,8 @@ type PayItem = {
   salaryAmount: number;
   perMileRate: number | null;
   pieceRate: number;
+  commissionRate: number | null;
+  basePayAmount: number | null;
   defaultRegularHours: number | null;
   overtimeMultiplier: number;
   regularHours: number;
@@ -67,6 +69,8 @@ type EmployeeSeed = {
   salaryAmount: number | null;
   perMileRate: number | null;
   pieceRate?: number | null;
+  commissionRate?: number | null;
+  basePayAmount?: number | null;
   defaultRegularHours: number | null;
   overtimeMultiplier: number;
 };
@@ -155,6 +159,8 @@ function emptyItem(emp: EmployeeSeed): PayItem {
     salaryAmount: emp.salaryAmount ?? 0,
     perMileRate: emp.perMileRate,
     pieceRate: emp.pieceRate ?? 0,
+    commissionRate: emp.commissionRate ?? null,
+    basePayAmount: emp.basePayAmount ?? null,
     defaultRegularHours: emp.defaultRegularHours,
     overtimeMultiplier: emp.overtimeMultiplier,
     regularHours: emp.defaultRegularHours ?? 0,
@@ -181,6 +187,7 @@ function primaryLabel(payType: string, t: (k: string) => string) {
   if (payType === "SALARY") return t("colSalaryPeriod");
   if (payType === "PER_MILE") return t("colMiles");
   if (payType === "PIECEWORK") return t("colPieceUnits");
+  if (payType === "COMMISSION") return t("colCommission");
   return t("colRegular");
 }
 
@@ -188,6 +195,7 @@ function primaryValue(row: PayItem) {
   if (row.payType === "SALARY") return row.salaryPeriodAmount ?? 0;
   if (row.payType === "PER_MILE") return row.miles;
   if (row.payType === "PIECEWORK") return row.pieceUnits;
+  if (row.payType === "COMMISSION") return row.commissionAmount;
   return row.regularHours;
 }
 
@@ -195,7 +203,16 @@ function primaryPatch(row: PayItem, value: number): Partial<PayItem> {
   if (row.payType === "SALARY") return { salaryPeriodAmount: value };
   if (row.payType === "PER_MILE") return { miles: value };
   if (row.payType === "PIECEWORK") return { pieceUnits: value };
+  if (row.payType === "COMMISSION") return { commissionAmount: value };
   return { regularHours: value };
+}
+
+function displayEnterRate(row: PayItem) {
+  if (row.payType === "SALARY") return row.salaryAmount || 0;
+  if (row.payType === "PER_MILE") return row.perMileRate || 0;
+  if (row.payType === "PIECEWORK") return row.pieceRate || 0;
+  if (row.payType === "COMMISSION") return row.commissionRate || 0;
+  return row.hourlyRate || 0;
 }
 
 function seedFromRow(row: PayItem): EmployeeSeed {
@@ -207,6 +224,8 @@ function seedFromRow(row: PayItem): EmployeeSeed {
     salaryAmount: row.salaryAmount,
     perMileRate: row.perMileRate,
     pieceRate: row.pieceRate,
+    commissionRate: row.commissionRate,
+    basePayAmount: row.basePayAmount,
     defaultRegularHours: row.defaultRegularHours,
     overtimeMultiplier: row.overtimeMultiplier,
   };
@@ -219,6 +238,7 @@ function hasAnyEntry(row: PayItem) {
     row.miles > 0 ||
     row.pieceUnits > 0 ||
     (row.salaryPeriodAmount ?? 0) > 0 ||
+    row.commissionAmount > 0 ||
     row.vacationHours > 0 ||
     row.statHolidayHours > 0 ||
     row.sickHours > 0 ||
@@ -844,8 +864,10 @@ export function EnterPayClient({ locale }: { locale: string }) {
                   <div className="payroll-row-main">
                     <label className="payroll-field compact">
                       <span>{t("colRate")}</span>
-                      {row.payType === "SALARY" ? (
-                        <span>{currency(row.salaryAmount)}</span>
+                      {row.payType === "SALARY" ||
+                      row.payType === "PER_MILE" ||
+                      row.payType === "COMMISSION" ? (
+                        <span>{currency(displayEnterRate(row))}</span>
                       ) : (
                         <input
                           type="number"

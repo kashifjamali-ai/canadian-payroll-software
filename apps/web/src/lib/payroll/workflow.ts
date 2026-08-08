@@ -301,6 +301,9 @@ export async function computeGrossTotals(payRunId: string, companyId: string) {
             pieceUnits: Number(item.pieceUnits),
             miles: Number(item.miles),
             salaryPeriodAmount: item.salaryPeriodAmount ? Number(item.salaryPeriodAmount) : null,
+            basePayAmount: item.employee.basePayAmount
+              ? Number(item.employee.basePayAmount)
+              : null,
             regularHours: Number(item.regularHours),
             overtimeHours: Number(item.overtimeHours),
             vacationHours: Number(item.vacationHours),
@@ -739,6 +742,8 @@ export function serializePayrollItem(item: {
     salaryAmount: unknown;
     perMileRate: unknown;
     pieceRate: unknown;
+    commissionRate?: unknown;
+    basePayAmount?: unknown;
     defaultRegularHours: unknown;
     overtimeMultiplier: unknown;
   };
@@ -754,6 +759,12 @@ export function serializePayrollItem(item: {
       : Number(item.employee.salaryAmount ?? 0),
     perMileRate: item.employee.perMileRate ? Number(item.employee.perMileRate) : null,
     pieceRate: item.pieceRate ? Number(item.pieceRate) : Number(item.employee.pieceRate ?? 0),
+    commissionRate: item.employee.commissionRate
+      ? Number(item.employee.commissionRate)
+      : null,
+    basePayAmount: item.employee.basePayAmount
+      ? Number(item.employee.basePayAmount)
+      : null,
     defaultRegularHours: item.employee.defaultRegularHours
       ? Number(item.employee.defaultRegularHours)
       : null,
