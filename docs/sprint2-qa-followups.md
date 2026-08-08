@@ -71,10 +71,15 @@ Keep Beta locale badges until the table above is driven near zero and re-tested 
 
 ## Reports taxonomy (#17) + Custom Report Builder (#19)
 
-- Reports home uses the approved taxonomy list; live: Pay Period register + PD7A.
+- Reports home uses the approved taxonomy list; each row navigates to a dedicated page (no bottom dump).
+- Live: Pay Period register (`/reports/pay-period`) + PD7A (`/reports/pd7a`).
 - Summary / detail / custom open `/reports/custom` (picker scope + approved column checkboxes + My reports).
 - T4A catalog entry links to Contractors first (not bolted onto Employee).
-- Audit remains a link to Company → Audit log only.
+- Audit remains a link to Company → Audit log only (single description line — no repeated expand panel).
+
+## Contractor payments vs Run Payroll
+
+See `docs/contractor-payments.md`. Payments stay on `ContractorPayment` with a dedicated `/contractors/[id]/pay` flow and dashboard **Pay Contractors** quick action. Shared UI building block: `RateQuantityAmount` (rate × quantity = amount).
 
 ## #21 Login centering
 

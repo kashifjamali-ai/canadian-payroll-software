@@ -34,6 +34,7 @@ export function serializeEmployeeList(employee: Employee) {
     payType: employee.payType,
     hourlyRate: employee.hourlyRate ? Number(employee.hourlyRate) : null,
     salaryAmount: employee.salaryAmount ? Number(employee.salaryAmount) : null,
+    commissionRate: employee.commissionRate ? Number(employee.commissionRate) : null,
     perMileRate: employee.perMileRate ? Number(employee.perMileRate) : null,
     lastPayrollDate: employee.lastPayrollDate?.toISOString() ?? null,
     hireDate: employee.hireDate?.toISOString() ?? null,

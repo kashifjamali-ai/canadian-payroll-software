@@ -2023,6 +2023,8 @@ a.dashboard-widget:hover {
   padding: 0.7rem 0.85rem;
   background: transparent;
   cursor: pointer;
+  color: inherit;
+  text-decoration: none;
 }
 
 .report-index-row:hover,
@@ -3135,4 +3137,41 @@ a.dashboard-widget:hover {
     flex-direction: column;
     align-items: stretch;
   }
+
+  .contractor-address-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Contractor add wizard — match payroll slim stepper + tighter address block */
+.contractor-wizard-stepper {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.contractor-wizard-form {
+  gap: 0.5rem 0.85rem;
+}
+
+.contractor-address-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 0.9fr);
+  gap: 0.5rem 0.85rem;
+}
+
+.contractor-wizard-actions {
+  justify-content: space-between;
+}
+
+.contractor-wizard-actions .button-primary:not(:disabled) {
+  background: var(--brand);
+  color: #fff;
+  box-shadow: 0 1px 0 rgba(15, 106, 77, 0.2);
+}
+
+.contractor-wizard-actions .button-primary:not(:disabled):hover {
+  background: var(--brand-strong);
+}
+
+.rate-quantity-amount {
+  margin: 0;
 }

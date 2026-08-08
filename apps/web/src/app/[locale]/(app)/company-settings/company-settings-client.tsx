@@ -207,9 +207,12 @@ export function CompanySettingsClient({
     setSaving(true);
     setMessage(null);
     setError(null);
+    // Payroll contact fields stay in the data model for advanced/firm use later;
+    // they are intentionally not surfaced or patched from the primary profile.
     const response = await apiFetch("/api/companies/current", {
       method: "PATCH",
       body: JSON.stringify({
+        legalName: company.legalName,
         operatingName: company.operatingName,
         addressLine1: company.addressLine1,
         addressLine2: company.addressLine2,
@@ -218,9 +221,6 @@ export function CompanySettingsClient({
         mainPhone: company.mainPhone,
         generalEmail: company.generalEmail,
         website: company.website,
-        payrollContactName: company.payrollContactName,
-        payrollContactEmail: company.payrollContactEmail,
-        payrollContactPhone: company.payrollContactPhone,
       }),
     });
     setSaving(false);
@@ -407,7 +407,16 @@ export function CompanySettingsClient({
         <form className="settings-compact stack" onSubmit={(e) => void saveProfile(e)}>
           <section className="card stack settings-compact-card">
             <h2>{t("tabs.profile")}</h2>
+            <p className="muted">{t("profileHelp")}</p>
             <div className="form-grid form-grid-compact">
+              <label>
+                {t("legalName")}
+                <input
+                  value={company.legalName || initial.legalName || ""}
+                  onChange={(e) => updateField("legalName", e.target.value)}
+                  required
+                />
+              </label>
               <label>
                 {t("operatingName")}
                 <input
@@ -425,14 +434,14 @@ export function CompanySettingsClient({
                   ))}
                 </select>
               </label>
-              <label>
+              <label className="form-grid-full">
                 {tWizard("addressLine1")}
                 <input
                   value={company.addressLine1 || ""}
                   onChange={(e) => updateField("addressLine1", e.target.value)}
                 />
               </label>
-              <label>
+              <label className="form-grid-full">
                 {t("addressLine2")}
                 <input
                   value={company.addressLine2 || ""}
@@ -481,29 +490,8 @@ export function CompanySettingsClient({
                   onChange={(e) => updateField("website", e.target.value)}
                 />
               </label>
-              <label>
-                {tWizard("payrollContactName")}
-                <input
-                  value={company.payrollContactName || ""}
-                  onChange={(e) => updateField("payrollContactName", e.target.value)}
-                />
-              </label>
-              <label>
-                {tWizard("payrollContactEmail")}
-                <input
-                  type="email"
-                  value={company.payrollContactEmail || ""}
-                  onChange={(e) => updateField("payrollContactEmail", e.target.value)}
-                />
-              </label>
-              <label>
-                {t("payrollContactPhone")}
-                <input
-                  value={company.payrollContactPhone || ""}
-                  onChange={(e) => updateField("payrollContactPhone", e.target.value)}
-                />
-              </label>
             </div>
+            <p className="muted field-hint">{t("businessNumberOnTaxTab")}</p>
             <div className="settings-save-row">
               <button type="submit" className="button-primary" disabled={saving}>
                 {t("save")}

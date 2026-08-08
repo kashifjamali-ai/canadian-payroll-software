@@ -486,12 +486,21 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
     load();
   }, [load]);
 
-  const step = payload?.wizard.step ?? 1;
   const locked = Boolean(payload?.wizard.locked || finished);
+  // Without an explicit ?step=, always open at Who’s paid so users confirm
+  // pay group + employees before Enter amounts (do not resume mid-wizard).
+  const step = !payload
+    ? 1
+    : stepParam >= 1 && stepParam <= 5
+      ? Math.min(
+          stepParam,
+          locked ? 5 : Math.max(payload.wizard.maxReachedStep, 1),
+        )
+      : 1;
 
   useEffect(() => {
     if (!payload || !stepParam || stepParam < 1 || stepParam > 5) return;
-    if (stepParam === step) return;
+    if (stepParam === (payload.wizard.step ?? 1) && stepParam === step) return;
     if (stepParam > payload.wizard.maxReachedStep && !payload.wizard.locked) return;
 
     // Returning to enter-pay from review should unlock editing.

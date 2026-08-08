@@ -32,15 +32,16 @@ type DashboardData = {
 };
 
 function nextPayrollAction(domainStatus: string | null, locked: boolean) {
-  if (!domainStatus) return { href: "/payroll", labelKey: "startPayroll" as const };
+  if (!domainStatus) return { href: "/payroll?step=1", labelKey: "startPayroll" as const };
   if (domainStatus === "REVIEW") return { href: "/payroll?step=4", labelKey: "reviewPayroll" as const };
   if (locked || domainStatus === "COMPLETED" || domainStatus === "VOIDED" || domainStatus === "REVERSED") {
     return { href: "/payroll/complete", labelKey: "viewFinalized" as const };
   }
+  // Always resume at Who’s paid so pay group + employees are confirmed first.
   if (domainStatus === "DRAFT" || domainStatus === "ENTER_PAY") {
-    return { href: "/payroll", labelKey: "continuePayroll" as const };
+    return { href: "/payroll?step=1", labelKey: "continuePayroll" as const };
   }
-  return { href: "/payroll", labelKey: "startPayroll" as const };
+  return { href: "/payroll?step=1", labelKey: "startPayroll" as const };
 }
 
 function formatDate(iso: string | null, locale: string) {
@@ -151,7 +152,13 @@ export function EmployerDashboardClient({ locale }: { locale: string }) {
       <section className="card stack">
         <h2>{t("quickActions")}</h2>
         <div className="quick-actions">
-          <Link href="/employees/new" className="button-primary">
+          <Link href={action.href} className="button-primary">
+            {t("runPayroll")}
+          </Link>
+          <Link href="/contractors" className="button-secondary">
+            {t("payContractors")}
+          </Link>
+          <Link href="/employees/new" className="button-secondary">
             {t("addEmployee")}
           </Link>
         </div>

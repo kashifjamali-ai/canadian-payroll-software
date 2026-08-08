@@ -215,6 +215,8 @@
     "addressLine2": "ਪਤਾ ਲਾਈਨ 2",
     "website": "ਵੈੱਬਸਾਈਟ",
     "payrollContactPhone": "ਪੇਰੋਲ ਸੰਪਰਕ ਫ਼ੋਨ",
+    "profileHelp": "Core identity fields for day-to-day use. Business number lives under Tax accounts.",
+    "businessNumberOnTaxTab": "Business number and CRA payroll account are managed under Tax accounts.",
     "logo": "ਕੰਪਨੀ ਲੋਗੋ",
     "logoNote": "ਲੋਗੋ ਅੱਪਲੋਡ ਬਾਅਦ ਵਿੱਚ ਉਪਲਬਧ ਹੋਵੇਗਾ।",
     "activity": "ਗਤੀਵਿਧੀ",
@@ -1043,7 +1045,8 @@
     "closeReport": "Close",
     "pickReportHint": "Select a report above to open its detail here.",
     "contractorPrerequisite": "Contractors first",
-    "t4aContractorFirst": "T4A reporting reads contractor payments. Add contractors and record payments before filing."
+    "t4aContractorFirst": "T4A reporting reads contractor payments. Add contractors and record payments before filing.",
+    "backToReports": "Back to reports"
   },
   "branding": {
     "title": "ਬ੍ਰਾਂਡਿੰਗ",
@@ -1118,7 +1121,8 @@
     "autopilotHint": "Schedule only in Sprint 2 — runs {count} days before pay date. Execution comes later.",
     "advancedSettings": "Advanced settings",
     "payrollSettingsLink": "Payroll settings",
-    "payrollHistoryLink": "ਪੇਰੋਲ ਇਤਿਹਾਸ"
+    "payrollHistoryLink": "ਪੇਰੋਲ ਇਤਿਹਾਸ",
+    "payContractors": "Pay Contractors"
   },
   "options": {
     "freqWeekly": "ਹਫ਼ਤਾਵਾਰੀ",
@@ -1490,9 +1494,9 @@
     "colTerms": "Terms",
     "colStatus": "Status",
     "colActions": "Actions",
-    "recordPayment": "Payments",
-    "paymentsTitle": "Contractor payments",
-    "paymentsHelp": "Record payments here. T4A reporting will read from this history.",
+    "recordPayment": "Pay",
+    "paymentsTitle": "Payment history",
+    "paymentsHelp": "Contractor payments are separate from Run Payroll — no CPP, EI, or tax withholding.",
     "amount": "Amount",
     "description": "Description",
     "savePayment": "Save payment",
@@ -1529,7 +1533,21 @@
     "ratePerProject": "Per project",
     "ratePerMile": "Per mile",
     "defaultRate": "Rate / fee",
-    "closePayments": "Close"
+    "closePayments": "Close",
+    "payFlowTitle": "Pay contractor",
+    "payFlowHelp": "Short payment flow — separate from employee Run Payroll. Uses rate × quantity = amount.",
+    "enterPayment": "Enter payment",
+    "rateQuantityHint": "Amount = rate × quantity. Prefills from the contractor default rate when set.",
+    "quantityHours": "Hours",
+    "quantityMiles": "Miles",
+    "quantityProjects": "Projects",
+    "quantityUnits": "Quantity",
+    "receiptTitle": "Payment receipt",
+    "paidOn": "Paid on",
+    "recordAnother": "Record another payment",
+    "backToList": "Back to contractors",
+    "notFound": "Contractor not found.",
+    "amountRequired": "Enter a rate and quantity that produce an amount greater than zero."
   },
   "customReport": {
     "title": "ਕਸਟਮ ਰਿਪੋਰਟ ਬਿਲਡਰ",

@@ -14,6 +14,7 @@ import { createPortal } from "react-dom";
 import { Link } from "@/i18n/navigation";
 import { EmptyState } from "@/components/ui/empty-state";
 import { apiFetch } from "@/lib/auth/fetch";
+import { commissionRateAsPercentPoints } from "@/lib/payroll/commission";
 import { PageHeader } from "@/components/shell/page-header";
 import { StatusBadge, toneForEmployeeStatus } from "@/components/shell/status-badge";
 
@@ -31,6 +32,7 @@ type Employee = {
   payType: string;
   hourlyRate: number | null;
   salaryAmount: number | null;
+  commissionRate: number | null;
   perMileRate: number | null;
   lastPayrollDate: string | null;
   hireDate: string | null;
@@ -45,6 +47,9 @@ function formatRate(emp: Employee, locale: string) {
   }
   if (emp.payType === "PER_MILE" && emp.perMileRate != null) {
     return `${new Intl.NumberFormat(locale, { style: "currency", currency: "CAD" }).format(emp.perMileRate)}/mi`;
+  }
+  if (emp.payType === "COMMISSION" && emp.commissionRate != null) {
+    return `${commissionRateAsPercentPoints(emp.commissionRate)}%`;
   }
   if (emp.hourlyRate != null) {
     return `${new Intl.NumberFormat(locale, { style: "currency", currency: "CAD" }).format(emp.hourlyRate)}/hr`;
