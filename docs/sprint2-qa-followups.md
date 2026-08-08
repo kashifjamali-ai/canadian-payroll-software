@@ -81,6 +81,10 @@ Keep Beta locale badges until the table above is driven near zero and re-tested 
 
 See `docs/contractor-payments.md`. Payments stay on `ContractorPayment` with a dedicated `/contractors/[id]/pay` flow and dashboard **Pay Contractors** quick action. Shared UI building block: `RateQuantityAmount` (rate × quantity = amount).
 
+## Pay stub (Sprint 4 — not now)
+
+Target layout and section order are recorded in `docs/pay-stub-design-sprint4.md` with visual reference `docs/design/wagehub-paystub-reference.html`. Depends on the Sprint 3 calculation engine. Do not implement stub generation in Sprint 2.
+
 ## #21 Login centering
 
 Auth layout uses full-width `auth-main` with flex centering; card uses `margin: 0 auto`.
