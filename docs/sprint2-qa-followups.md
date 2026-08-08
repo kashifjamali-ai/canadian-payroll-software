@@ -78,3 +78,23 @@ Keep Beta locale badges until the table above is driven near zero and re-tested 
 ## #21 Login centering
 
 Auth layout uses full-width `auth-main` with flex centering; card uses `margin: 0 auto`.
+
+## #22 Dashboard CTAs
+
+One primary payroll CTA in Current payroll. Quick Actions keeps Add Employee only. Autopilot moved under Advanced settings with hint. Stats are a compact labeled row (no bordered boxes). Payroll history stays in sidebar only.
+
+## #25 / #26 Employee detail forms
+
+Employee Overview / Employment / Compensation / Tax / Banking / Vacation use `form-grid form-grid-compact` (Company Settings pattern). Shared input height for email/date/number.
+
+## #28 Contractor wizard
+
+4-step create wizard (Info → Tax & business → Payment terms → Review). Payments stay a separate flow after selecting a contractor. GST/HST fields added (`gstHstRegistered`, `gstHstNumber`).
+
+## #17 / #27 Reports index
+
+Reports home is a compact clickable taxonomy list; selecting a report opens that report’s detail only (Pay Period register + PD7A live; others link out or show Sprint 3 empty state).
+
+## #29 Add Employee Quick Add
+
+Default path is Quick Add (Personal → Compensation → Banking → Review) with slim progress. Complete profile path keeps all 9 steps. Hire date / position auto-default on Quick Add when blank.
