@@ -2,13 +2,14 @@
 
 ## #1 / #23 Compensation + Per Mile / Commission gross
 
-**Resolved (reopened as #23).** Root causes for Rate $0 / Gross $0 on Per Mile and Commission:
+**Resolved (reopened as #23; Enter Pay Quantity UX follow-up).** Root causes for Rate $0 / Gross $0 on Per Mile and Commission:
 
 1. Enter Pay showed only `hourlyRate` / `salaryAmount` as Rate (cleared for those pay types).
 2. Gross preview ignored miles / commission primary entry for those types (and double-counted commission extras).
 3. `POST /api/payroll/hours` wiped scalar `commissionAmount` whenever `lineItems: []` was sent.
+4. Fixed “Hours / units” + “Commission” columns appeared together (Commission auto-surfaced from COMMISSION employees’ primary field), so Per Mile miles were ambiguous.
 
-Fixes: pay-type-aware Rate + primary field (miles / commission amount), `mockGrossPreview` PER_MILE = rate×miles and COMMISSION = basePay+commissionAmount, hours API merges scalar earnings with line items, serialize exposes `perMileRate` / `commissionRate` / `basePayAmount`.
+Fixes: one dynamic Quantity column per pay type (Hours / Miles / Units / Commission $; Salary has none), `mockGrossPreview` PER_MILE = rate×miles and COMMISSION = flat Commission $, hours API merges scalar earnings with line items. Review “Needs attention” is a banner + Flag-column warning (side panel removed).
 
 Automated coverage:
 
