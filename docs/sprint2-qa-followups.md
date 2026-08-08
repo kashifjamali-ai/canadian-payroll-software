@@ -9,7 +9,7 @@
 3. `POST /api/payroll/hours` wiped scalar `commissionAmount` whenever `lineItems: []` was sent.
 4. Fixed “Hours / units” + “Commission” columns appeared together (Commission auto-surfaced from COMMISSION employees’ primary field), so Per Mile miles were ambiguous.
 
-Fixes: one dynamic Quantity column per pay type (Hours / Miles / Units / Commission $; Salary has none), `mockGrossPreview` PER_MILE = rate×miles and COMMISSION = flat Commission $, hours API merges scalar earnings with line items. Review “Needs attention” is a banner + Flag-column warning (side panel removed).
+Fixes: one dynamic Quantity column per pay type (Hours / Miles / Units / Sales amount; Salary has none), `mockGrossPreview` PER_MILE = rate×miles and COMMISSION = rate%×sales (+ optional base pay), hours API merges scalar earnings with line items. Review “Needs attention” is a banner + Flag-column warning (side panel removed).
 
 Automated coverage:
 
@@ -18,7 +18,7 @@ Automated coverage:
 - `compensation-overtime-multiplier-hourly`
 - `employee-wizard-salary` / `employee-wizard-per-mile` / `employee-wizard-commission`
 - `payroll-gross-per-mile-rate-times-miles`
-- `payroll-gross-commission-base-plus-amount`
+- `payroll-gross-commission-rate-times-sales`
 
 ## #24 Payroll History View
 
