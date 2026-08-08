@@ -213,7 +213,7 @@ export function EmployeesClient({ locale }: { locale: string }) {
   }
 
   return (
-    <section className="stack">
+    <section className="employees-page stack">
       <PageHeader
         title={t("title")}
         actions={
@@ -261,10 +261,10 @@ export function EmployeesClient({ locale }: { locale: string }) {
         </select>
       </div>
 
-      <p className="muted">{t("resultCount", { count: filteredCount })}</p>
+      <p className="muted result-count">{t("resultCount", { count: filteredCount })}</p>
 
       <div className="table-wrap card">
-        <table className="data-table">
+        <table className="data-table data-table-compact">
           <thead>
             <tr>
               <th className="col-optional">{t("colNumber")}</th>

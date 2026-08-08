@@ -332,23 +332,26 @@ export function EmployeeDetailClient({
   if (!employee) return <p className="muted">{t("notFound")}</p>;
 
   return (
-    <div className="stack">
-      <section className="card stack">
-        <div className="page-header">
-          <div>
-            <h1>
-              {employee.firstName} {employee.lastName}
-            </h1>
-            <p className="muted">
-              #{employee.employeeNumber} ·{" "}
+    <div className="employee-detail stack">
+      <section className="card stack employee-detail-shell">
+        <div className="employee-detail-top">
+          <div className="employee-detail-identity">
+            <Link href="/employees" className="employee-back-link">
+              ← {t("backToList")}
+            </Link>
+            <div className="employee-title-row">
+              <h1>
+                {employee.firstName} {employee.lastName}
+              </h1>
               <span className="badge neutral">
                 {tOptions(`employeeStatus.${employee.status}` as "employeeStatus.ACTIVE")}
               </span>
-            </p>
+              <span className="muted employee-meta">#{employee.employeeNumber}</span>
+            </div>
+            {employee.positionTitle ? (
+              <p className="muted employee-meta">{employee.positionTitle}</p>
+            ) : null}
           </div>
-          <Link href="/employees" className="button-link">
-            {t("backToList")}
-          </Link>
         </div>
 
         <nav className="employee-tabs" aria-label={t("tabsLabel")}>
@@ -367,7 +370,7 @@ export function EmployeeDetailClient({
       </section>
 
       {needsPassword && revealTarget ? (
-        <section className="card stack form-narrow">
+        <section className="card stack form-narrow employee-detail-panel">
           <h2>{t("revealPassword")}</h2>
           <label>
             {t("revealPassword")}
@@ -402,7 +405,7 @@ export function EmployeeDetailClient({
       ) : null}
 
       {tab === "overview" && (
-        <form className="card stack" onSubmit={handleProfileSubmit}>
+        <form className="card stack employee-detail-panel" onSubmit={handleProfileSubmit}>
           <h2>{t("tabs.overview")}</h2>
           <div className="form-grid form-grid-compact">
             <label>
@@ -501,15 +504,17 @@ export function EmployeeDetailClient({
               />
             </label>
           </div>
-          <button type="submit" className="button-primary" disabled={saving}>
-            {t("save")}
-          </button>
+          <div className="employee-form-actions">
+            <button type="submit" className="button-primary" disabled={saving}>
+              {t("save")}
+            </button>
+          </div>
         </form>
       )}
 
       {tab === "employment" && (
         <form
-          className="card stack"
+          className="card stack employee-detail-panel"
           onSubmit={(e) => {
             e.preventDefault();
             save({
@@ -572,15 +577,17 @@ export function EmployeeDetailClient({
               />
             </label>
           </div>
-          <button type="submit" className="button-primary" disabled={saving}>
-            {t("save")}
-          </button>
+          <div className="employee-form-actions">
+            <button type="submit" className="button-primary" disabled={saving}>
+              {t("save")}
+            </button>
+          </div>
         </form>
       )}
 
       {tab === "compensation" && (
         <form
-          className="card stack"
+          className="card stack employee-detail-panel"
           onSubmit={(e) => {
             e.preventDefault();
             const normalized = normalizeCompensationForPayType({
@@ -773,15 +780,17 @@ export function EmployeeDetailClient({
               </label>
             ) : null}
           </div>
-          <button type="submit" className="button-primary" disabled={saving}>
-            {t("save")}
-          </button>
+          <div className="employee-form-actions">
+            <button type="submit" className="button-primary" disabled={saving}>
+              {t("save")}
+            </button>
+          </div>
         </form>
       )}
 
       {tab === "tax" && (
         <form
-          className="card stack"
+          className="card stack employee-detail-panel"
           onSubmit={(e) => {
             e.preventDefault();
             save({
@@ -908,15 +917,17 @@ export function EmployeeDetailClient({
               />
             </label>
           </div>
-          <button type="submit" className="button-primary" disabled={saving}>
-            {t("save")}
-          </button>
+          <div className="employee-form-actions">
+            <button type="submit" className="button-primary" disabled={saving}>
+              {t("save")}
+            </button>
+          </div>
         </form>
       )}
 
       {tab === "banking" && (
         <form
-          className="card stack"
+          className="card stack employee-detail-panel"
           onSubmit={(e) => {
             e.preventDefault();
             save({
@@ -995,15 +1006,17 @@ export function EmployeeDetailClient({
               />
             </label>
           </div>
-          <button type="submit" className="button-primary" disabled={saving}>
-            {t("save")}
-          </button>
+          <div className="employee-form-actions">
+            <button type="submit" className="button-primary" disabled={saving}>
+              {t("save")}
+            </button>
+          </div>
         </form>
       )}
 
       {tab === "vacation" && (
         <form
-          className="card stack"
+          className="card stack employee-detail-panel"
           onSubmit={(e) => {
             e.preventDefault();
             save({
@@ -1038,14 +1051,16 @@ export function EmployeeDetailClient({
               />
             </label>
           </div>
-          <button type="submit" className="button-primary" disabled={saving}>
-            {t("save")}
-          </button>
+          <div className="employee-form-actions">
+            <button type="submit" className="button-primary" disabled={saving}>
+              {t("save")}
+            </button>
+          </div>
         </form>
       )}
 
       {tab === "documents" && (
-        <section className="card stack">
+        <section className="card stack employee-detail-panel">
           <h2>{t("tabs.documents")}</h2>
           {employee.documents.length === 0 ? (
             <p className="muted">{t("noDocuments")}</p>
@@ -1081,7 +1096,7 @@ export function EmployeeDetailClient({
       )}
 
       {tab === "notes" && (
-        <section className="card stack">
+        <section className="card stack employee-detail-panel">
           <h2>{t("tabs.notes")}</h2>
           {!employee.notes?.length ? (
             <p className="muted">{t("noNotes")}</p>
@@ -1116,7 +1131,7 @@ export function EmployeeDetailClient({
       )}
 
       {tab === "payrollHistory" && (
-        <section className="card stack">
+        <section className="card stack employee-detail-panel">
           <h2>{t("tabs.payrollHistory")}</h2>
           {payrollHistoryLoading ? (
             <p className="muted">{t("loading")}</p>
@@ -1143,7 +1158,7 @@ export function EmployeeDetailClient({
       )}
 
       {tab === "history" && (
-        <section className="card stack">
+        <section className="card stack employee-detail-panel">
           <h2>{t("tabs.history")}</h2>
           <p className="muted">{t("historyHelp")}</p>
           {fieldHistoryLoading || auditLoading ? (
