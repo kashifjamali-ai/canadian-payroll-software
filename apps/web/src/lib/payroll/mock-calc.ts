@@ -67,11 +67,10 @@ export function mockGrossPreview(input: {
   } else if (payType === "PIECEWORK") {
     earnings = piece;
   } else if (payType === "COMMISSION") {
-    // Gross = optional base pay + (commission % × commissionable amount).
+    // Gross = commission % × sales amount only (e.g. 25% × 100 = 25).
     earnings = commissionEarnings({
       commissionRate: input.commissionRate,
       commissionableAmount: commission,
-      basePayAmount: input.basePayAmount,
     });
   } else {
     earnings =

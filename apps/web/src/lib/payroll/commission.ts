@@ -18,16 +18,14 @@ export function commissionRateAsPercentPoints(rate: number | null | undefined): 
 }
 
 /**
- * Gross commission earnings for a period:
- * optional base pay + (commission % × commissionable amount).
+ * Gross commission for a period: commission % × sales/commissionable amount.
+ * Base pay is not auto-added here — enter it as a separate income line if needed.
  */
 export function commissionEarnings(input: {
   commissionRate?: number | null;
   commissionableAmount?: number | null;
-  basePayAmount?: number | null;
 }): number {
   const fraction = commissionRateAsFraction(input.commissionRate);
   const amount = Number(input.commissionableAmount || 0);
-  const base = Number(input.basePayAmount || 0);
-  return Math.round((base + fraction * amount + Number.EPSILON) * 100) / 100;
+  return Math.round((fraction * amount + Number.EPSILON) * 100) / 100;
 }

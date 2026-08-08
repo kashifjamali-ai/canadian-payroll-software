@@ -917,9 +917,8 @@ async function main() {
       step: "compensation",
       payload: {
         payType: "COMMISSION",
-        // Percent points: 25% × sales amount (+ optional base pay)
+        // Percent points: 25% × sales amount
         commissionRate: 25,
-        basePayAmount: 200,
       },
     }),
   });
@@ -938,8 +937,8 @@ async function main() {
         {
           employeeId: commissionId,
           regularHours: 0,
-          // Sales / commissionable amount for the period
-          commissionAmount: 1000,
+          // Sales / commissionable amount for the period → 25% × 100 = 25
+          commissionAmount: 100,
           lineItems: [],
         },
       ],
@@ -951,11 +950,9 @@ async function main() {
 
   result = await api("/api/payroll/hours");
   const commissionItem = (result.data.items || []).find((i) => i.employeeId === commissionId);
-  // Gross = base 200 + 25% × 1000 sales = 450
   Number(commissionItem?.commissionRate) === 25 &&
-  Number(commissionItem?.basePayAmount) === 200 &&
-  Number(commissionItem?.commissionAmount) === 1000 &&
-  Math.abs(Number(commissionItem?.grossPreview) - 450) < 0.001
+  Number(commissionItem?.commissionAmount) === 100 &&
+  Math.abs(Number(commissionItem?.grossPreview) - 25) < 0.001
     ? pass("payroll-gross-commission-percent-times-amount")
     : fail("payroll-gross-commission-percent-times-amount", JSON.stringify(commissionItem));
 

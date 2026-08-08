@@ -685,7 +685,7 @@
     "basePayAmount": "基本工资",
     "perMileRate": "每英里费率",
     "defaultRegularHours": "默认常规工时",
-    "commissionRateHint": "Enter percent points (e.g. 25 for 25%). Gross pay = rate % × sales amount for the period, plus any base pay."
+    "commissionRateHint": "Enter percent points (e.g. 25 for 25%). Gross pay = rate % × sales amount entered in payroll."
   },
   "payrollWorkflow": {
     "title": "工资",

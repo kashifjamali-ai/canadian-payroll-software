@@ -689,7 +689,7 @@
     "overtimeRate": "Overtime rate",
     "overtimeRateHint": "Defaults to 1.5x hourly rate (Saskatchewan baseline). Editable for provincial or CBA rules.",
     "commissionRate": "Commission rate (%)",
-    "commissionRateHint": "Enter percent points (e.g. 25 for 25%). Gross pay = rate % × sales amount for the period, plus any base pay.",
+    "commissionRateHint": "Enter percent points (e.g. 25 for 25%). Gross pay = rate % × sales amount entered in payroll.",
     "basePayAmount": "Base pay amount",
     "perMileRate": "Per mile rate",
     "defaultRegularHours": "Default regular hours"

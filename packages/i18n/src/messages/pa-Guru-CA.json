@@ -685,7 +685,7 @@
     "basePayAmount": "ਮੂਲ ਤਨਖਾਹ ਰਕਮ",
     "perMileRate": "ਪ੍ਰਤੀ ਮੀਲ ਰੇਟ",
     "defaultRegularHours": "ਮੂਲ ਨਿਯਮਤ ਘੰਟੇ",
-    "commissionRateHint": "Enter percent points (e.g. 25 for 25%). Gross pay = rate % × sales amount for the period, plus any base pay."
+    "commissionRateHint": "Enter percent points (e.g. 25 for 25%). Gross pay = rate % × sales amount entered in payroll."
   },
   "payrollWorkflow": {
     "title": "ਪੇਰੋਲ",
