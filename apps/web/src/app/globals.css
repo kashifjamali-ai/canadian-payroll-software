@@ -3133,36 +3133,36 @@ a.dashboard-widget:hover {
 
 /* ——— Employee pages: denser, less bulky layout ——— */
 .employee-detail {
-  gap: 0.65rem;
+  gap: 0.5rem;
 }
 
 .employee-detail-shell {
-  padding: 0.85rem 1rem 0;
-  border-radius: 12px;
+  padding: 0.65rem 0.85rem 0;
+  border-radius: 10px;
   box-shadow: none;
-  gap: 0.55rem;
+  gap: 0.4rem;
 }
 
 .employee-detail-top {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 0.75rem;
+  gap: 0.5rem;
   flex-wrap: wrap;
 }
 
 .employee-detail-identity {
   display: grid;
-  gap: 0.2rem;
+  gap: 0.1rem;
   min-width: 0;
 }
 
 .employee-back-link {
   display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
+  gap: 0.2rem;
   width: fit-content;
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   font-weight: 600;
   color: var(--muted);
   text-decoration: none;
@@ -3179,63 +3179,100 @@ a.dashboard-widget:hover {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 0.45rem 0.6rem;
+  gap: 0.35rem 0.5rem;
 }
 
 .employee-detail-shell h1 {
   margin: 0;
-  font-size: 1.35rem;
-  line-height: 1.2;
+  font-size: 1.2rem;
+  line-height: 1.15;
   font-weight: 700;
 }
 
 .employee-meta {
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
+  gap: 0.35rem;
   margin: 0;
-  font-size: 0.82rem;
+  font-size: 0.78rem;
 }
 
 .employee-detail-shell .badge {
-  padding: 0.1rem 0.5rem;
-  font-size: 0.75rem;
+  padding: 0.05rem 0.45rem;
+  font-size: 0.72rem;
+}
+
+.employee-detail .employee-tabs {
+  gap: 0;
+}
+
+.employee-detail .employee-tab {
+  padding: 0.35rem 0.55rem;
+  font-size: 0.8rem;
 }
 
 .employee-detail-panel {
-  padding: 0.9rem 1rem;
-  border-radius: 12px;
+  padding: 0.7rem 0.85rem;
+  border-radius: 10px;
   box-shadow: none;
-  gap: 0.65rem;
+  gap: 0.5rem;
 }
 
-.employee-detail-panel > h2 {
+.employee-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.employee-detail-panel > h2,
+.employee-panel-head > h2 {
   margin: 0;
-  font-size: 1rem;
+  font-size: 0.95rem;
   font-weight: 700;
 }
 
 .employee-detail .form-grid,
 .employee-detail .form-grid-compact {
-  gap: 0.5rem 0.85rem;
+  gap: 0.4rem 0.7rem;
+}
+
+.employee-detail .form-grid-compact {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@media (max-width: 900px) {
+  .employee-detail .form-grid-compact {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .employee-detail .form-grid-compact {
+    grid-template-columns: 1fr;
+  }
 }
 
 .employee-detail label {
-  font-size: 0.82rem;
-  gap: 0.22rem;
+  font-size: 0.78rem;
+  gap: 0.15rem;
+  color: var(--muted);
+  font-weight: 600;
 }
 
 .employee-detail .field-hint {
-  margin: 0.15rem 0 0;
-  font-size: 0.78rem;
+  margin: 0.1rem 0 0;
+  font-size: 0.74rem;
 }
 
 .employee-detail input,
 .employee-detail select,
 .employee-detail textarea {
-  border-radius: 8px;
-  padding: 0.4rem 0.6rem;
-  min-height: 2.15rem;
+  border-radius: 7px;
+  padding: 0.3rem 0.5rem;
+  min-height: 1.95rem;
+  font-size: 0.88rem;
 }
 
 .employee-detail input[type="email"],
@@ -3247,37 +3284,34 @@ a.dashboard-widget:hover {
 .employee-detail input[type="url"],
 .employee-detail input:not([type]),
 .employee-detail select {
-  height: 2.15rem;
-  min-height: 2.15rem;
+  height: 1.95rem;
+  min-height: 1.95rem;
 }
 
 .employee-detail textarea {
-  min-height: 4rem;
+  min-height: 3.5rem;
 }
 
 .employee-form-actions {
   display: flex;
   justify-content: flex-end;
   align-items: center;
-  gap: 0.5rem;
-  padding-top: 0.55rem;
-  border-top: 1px solid var(--line);
-  margin-top: 0.15rem;
+  gap: 0.4rem;
 }
 
 .employee-detail .button-primary,
 .employee-detail .button-secondary {
-  padding: 0.4rem 0.85rem;
-  border-radius: 8px;
-  font-size: 0.88rem;
+  padding: 0.3rem 0.75rem;
+  border-radius: 7px;
+  font-size: 0.82rem;
 }
 
 .employee-detail .timeline {
-  gap: 0.35rem;
+  gap: 0.25rem;
 }
 
 .employee-detail .timeline-item {
-  padding: 0.35rem 0;
+  padding: 0.25rem 0;
 }
 
 .employee-detail .form-narrow {
@@ -3285,67 +3319,73 @@ a.dashboard-widget:hover {
 }
 
 .employees-page {
-  gap: 0.65rem;
+  gap: 0.5rem;
 }
 
 .employees-page .page-header h1 {
   margin: 0;
-  font-size: 1.35rem;
-  line-height: 1.2;
+  font-size: 1.2rem;
+  line-height: 1.15;
 }
 
 .employees-page .page-header {
-  gap: 0.65rem;
+  gap: 0.5rem;
 }
 
 .employees-page .filter-bar.card {
-  padding: 0.65rem 0.75rem;
-  border-radius: 12px;
+  padding: 0.5rem 0.65rem;
+  border-radius: 10px;
   box-shadow: none;
-  gap: 0.55rem;
+  gap: 0.45rem;
   margin-bottom: 0;
 }
 
 .employees-page .filter-bar input,
 .employees-page .filter-bar select {
-  min-height: 2.15rem;
-  height: 2.15rem;
-  padding: 0.4rem 0.6rem;
-  border-radius: 8px;
-  font-size: 0.9rem;
+  min-height: 1.95rem;
+  height: 1.95rem;
+  padding: 0.3rem 0.5rem;
+  border-radius: 7px;
+  font-size: 0.86rem;
 }
 
 .employees-page .table-wrap.card {
-  padding: 0.35rem 0.5rem;
-  border-radius: 12px;
+  padding: 0.2rem 0.35rem;
+  border-radius: 10px;
   box-shadow: none;
 }
 
 .employees-page .data-table th,
 .employees-page .data-table td {
-  padding: 0.45rem 0.45rem;
-  font-size: 0.88rem;
+  padding: 0.32rem 0.4rem;
+  font-size: 0.84rem;
 }
 
 .employees-page .data-table th {
-  font-size: 0.78rem;
+  font-size: 0.72rem;
   text-transform: uppercase;
   letter-spacing: 0.02em;
 }
 
 .employees-page .button-primary {
-  padding: 0.4rem 0.85rem;
-  border-radius: 8px;
-  font-size: 0.88rem;
+  padding: 0.3rem 0.75rem;
+  border-radius: 7px;
+  font-size: 0.82rem;
 }
 
-.employees-page .button-link {
-  padding: 0.25rem 0.55rem;
-  border-radius: 8px;
-  font-size: 0.82rem;
+.employees-page .button-link,
+.employees-page .button-compact {
+  padding: 0.2rem 0.5rem;
+  border-radius: 7px;
+  font-size: 0.78rem;
+}
+
+.employees-page .badge {
+  padding: 0.05rem 0.4rem;
+  font-size: 0.72rem;
 }
 
 .employees-page .result-count {
   margin: 0;
-  font-size: 0.82rem;
+  font-size: 0.78rem;
 }

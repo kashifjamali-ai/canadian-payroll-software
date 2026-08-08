@@ -406,7 +406,12 @@ export function EmployeeDetailClient({
 
       {tab === "overview" && (
         <form className="card stack employee-detail-panel" onSubmit={handleProfileSubmit}>
-          <h2>{t("tabs.overview")}</h2>
+          <div className="employee-panel-head">
+            <h2>{t("tabs.overview")}</h2>
+            <button type="submit" className="button-primary" disabled={saving}>
+              {t("save")}
+            </button>
+          </div>
           <div className="form-grid form-grid-compact">
             <label>
               {t("employeeStatus")}
@@ -504,11 +509,6 @@ export function EmployeeDetailClient({
               />
             </label>
           </div>
-          <div className="employee-form-actions">
-            <button type="submit" className="button-primary" disabled={saving}>
-              {t("save")}
-            </button>
-          </div>
         </form>
       )}
 
@@ -526,7 +526,12 @@ export function EmployeeDetailClient({
             });
           }}
         >
-          <h2>{t("tabs.employment")}</h2>
+          <div className="employee-panel-head">
+            <h2>{t("tabs.employment")}</h2>
+            <button type="submit" className="button-primary" disabled={saving}>
+              {t("save")}
+            </button>
+          </div>
           <div className="form-grid form-grid-compact">
             <label>
               {t("position")}
@@ -577,11 +582,6 @@ export function EmployeeDetailClient({
               />
             </label>
           </div>
-          <div className="employee-form-actions">
-            <button type="submit" className="button-primary" disabled={saving}>
-              {t("save")}
-            </button>
-          </div>
         </form>
       )}
 
@@ -606,7 +606,12 @@ export function EmployeeDetailClient({
             save(normalized);
           }}
         >
-          <h2>{t("tabs.compensation")}</h2>
+          <div className="employee-panel-head">
+            <h2>{t("tabs.compensation")}</h2>
+            <button type="submit" className="button-primary" disabled={saving}>
+              {t("save")}
+            </button>
+          </div>
           <div className="form-grid form-grid-compact">
             <label>
               {t("payType")}
@@ -780,11 +785,6 @@ export function EmployeeDetailClient({
               </label>
             ) : null}
           </div>
-          <div className="employee-form-actions">
-            <button type="submit" className="button-primary" disabled={saving}>
-              {t("save")}
-            </button>
-          </div>
         </form>
       )}
 
@@ -803,7 +803,12 @@ export function EmployeeDetailClient({
             });
           }}
         >
-          <h2>{t("tabs.tax")}</h2>
+          <div className="employee-panel-head">
+            <h2>{t("tabs.tax")}</h2>
+            <button type="submit" className="button-primary" disabled={saving}>
+              {t("save")}
+            </button>
+          </div>
           <p className="muted">{t("taxNote")}</p>
           {maskedSin || revealedSin ? (
             <div className="stack">
@@ -917,11 +922,6 @@ export function EmployeeDetailClient({
               />
             </label>
           </div>
-          <div className="employee-form-actions">
-            <button type="submit" className="button-primary" disabled={saving}>
-              {t("save")}
-            </button>
-          </div>
         </form>
       )}
 
@@ -939,7 +939,12 @@ export function EmployeeDetailClient({
             });
           }}
         >
-          <h2>{t("tabs.banking")}</h2>
+          <div className="employee-panel-head">
+            <h2>{t("tabs.banking")}</h2>
+            <button type="submit" className="button-primary" disabled={saving}>
+              {t("save")}
+            </button>
+          </div>
           {employee.banking?.accountNumberMasked || revealedBank ? (
             <div className="stack">
               <p>
@@ -1006,11 +1011,6 @@ export function EmployeeDetailClient({
               />
             </label>
           </div>
-          <div className="employee-form-actions">
-            <button type="submit" className="button-primary" disabled={saving}>
-              {t("save")}
-            </button>
-          </div>
         </form>
       )}
 
@@ -1025,7 +1025,12 @@ export function EmployeeDetailClient({
             });
           }}
         >
-          <h2>{t("tabs.vacation")}</h2>
+          <div className="employee-panel-head">
+            <h2>{t("tabs.vacation")}</h2>
+            <button type="submit" className="button-primary" disabled={saving}>
+              {t("save")}
+            </button>
+          </div>
           <div className="form-grid form-grid-compact">
             <label>
               {t("vacationPercent")}
@@ -1051,17 +1056,14 @@ export function EmployeeDetailClient({
               />
             </label>
           </div>
-          <div className="employee-form-actions">
-            <button type="submit" className="button-primary" disabled={saving}>
-              {t("save")}
-            </button>
-          </div>
         </form>
       )}
 
       {tab === "documents" && (
         <section className="card stack employee-detail-panel">
-          <h2>{t("tabs.documents")}</h2>
+          <div className="employee-panel-head">
+            <h2>{t("tabs.documents")}</h2>
+          </div>
           {employee.documents.length === 0 ? (
             <p className="muted">{t("noDocuments")}</p>
           ) : (
@@ -1097,7 +1099,9 @@ export function EmployeeDetailClient({
 
       {tab === "notes" && (
         <section className="card stack employee-detail-panel">
-          <h2>{t("tabs.notes")}</h2>
+          <div className="employee-panel-head">
+            <h2>{t("tabs.notes")}</h2>
+          </div>
           {!employee.notes?.length ? (
             <p className="muted">{t("noNotes")}</p>
           ) : (
@@ -1132,7 +1136,9 @@ export function EmployeeDetailClient({
 
       {tab === "payrollHistory" && (
         <section className="card stack employee-detail-panel">
-          <h2>{t("tabs.payrollHistory")}</h2>
+          <div className="employee-panel-head">
+            <h2>{t("tabs.payrollHistory")}</h2>
+          </div>
           {payrollHistoryLoading ? (
             <p className="muted">{t("loading")}</p>
           ) : payrollHistory.length === 0 ? (
@@ -1159,7 +1165,9 @@ export function EmployeeDetailClient({
 
       {tab === "history" && (
         <section className="card stack employee-detail-panel">
-          <h2>{t("tabs.history")}</h2>
+          <div className="employee-panel-head">
+            <h2>{t("tabs.history")}</h2>
+          </div>
           <p className="muted">{t("historyHelp")}</p>
           {fieldHistoryLoading || auditLoading ? (
             <p className="muted">{t("loading")}</p>
