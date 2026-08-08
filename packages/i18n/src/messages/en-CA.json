@@ -1368,11 +1368,13 @@
     "selectedCount": "{count} of {total} selected",
     "eligibilitySummary": "{included} of {active} active employees included — {excluded} excluded",
     "eligibilityExcluded": "Excluded",
-    "exclusionReason.draft": "Draft — finish onboarding",
-    "exclusionReason.missing_pay_group": "Missing pay group",
-    "exclusionReason.other_pay_group": "In a different pay group ({group})",
-    "exclusionReason.payroll_inactive": "Marked inactive for payroll",
-    "exclusionReason.not_active": "Status is not Active",
+    "exclusionReason": {
+      "draft": "Draft — finish onboarding",
+      "missing_pay_group": "Missing pay group",
+      "other_pay_group": "In a different pay group ({group})",
+      "payroll_inactive": "Marked inactive for payroll",
+      "not_active": "Status is not Active"
+    },
     "fixExcluded": "Fix",
     "noEmployees": "No active employees are ready for payroll yet.",
     "noEmployeesInPayGroup": "No employees are assigned to this pay group yet. Assign people to the group, then come back.",
