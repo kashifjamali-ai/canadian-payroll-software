@@ -4,7 +4,72 @@ import { PrismaClient } from "@prisma/client";
 const prisma = new PrismaClient();
 const password = "WageHubDemo1!A";
 
-async function ensureCompany(orgId, userId, legalName, operatingName, provinceCode) {
+async function ensurePayGroup(companyId, name, frequency) {
+  return prisma.payGroup.upsert({
+    where: { companyId_name: { companyId, name } },
+    update: { frequency },
+    create: { companyId, name, frequency },
+  });
+}
+
+async function ensureDemoEmployee(companyId, input) {
+  const existing = await prisma.employee.findFirst({
+    where: {
+      companyId,
+      firstName: input.firstName,
+      lastName: input.lastName,
+      isDraft: false,
+    },
+  });
+  if (existing) {
+    return prisma.employee.update({
+      where: { id: existing.id },
+      data: {
+        payGroupId: input.payGroupId,
+        status: "ACTIVE",
+        payrollActive: true,
+        payType: input.payType,
+        hourlyRate: input.payType === "HOURLY" ? input.hourlyRate : null,
+        salaryAmount: input.payType === "SALARY" ? input.salaryAmount : null,
+      },
+    });
+  }
+
+  const count = await prisma.employee.count({ where: { companyId } });
+  const employeeNumber = `E${String(count + 1).padStart(4, "0")}`;
+  const hireDate = new Date();
+  return prisma.employee.create({
+    data: {
+      companyId,
+      employeeNumber,
+      firstName: input.firstName,
+      lastName: input.lastName,
+      status: "ACTIVE",
+      isDraft: false,
+      payrollActive: true,
+      employmentType: "FULL_TIME",
+      payType: input.payType,
+      hourlyRate: input.payType === "HOURLY" ? input.hourlyRate : null,
+      salaryAmount: input.payType === "SALARY" ? input.salaryAmount : null,
+      defaultRegularHours: input.payType === "HOURLY" ? 80 : null,
+      hireDate,
+      payGroupId: input.payGroupId,
+      banking: { create: {} },
+      taxProfile: { create: { taxYear: new Date().getFullYear() } },
+      employments: {
+        create: {
+          effectiveFrom: hireDate,
+          employmentType: "FULL_TIME",
+          payType: input.payType,
+          hourlyRate: input.payType === "HOURLY" ? input.hourlyRate : null,
+          salaryAmount: input.payType === "SALARY" ? input.salaryAmount : null,
+        },
+      },
+    },
+  });
+}
+
+async function ensureCompany(orgId, userId, legalName, operatingName, provinceCode, options = {}) {
   let company = await prisma.company.findFirst({
     where: { organizationId: orgId, legalName },
   });
@@ -40,6 +105,26 @@ async function ensureCompany(orgId, userId, legalName, operatingName, provinceCo
       role: "COMPANY_ADMIN",
     },
   });
+
+  if (options.seedPayGroups) {
+    const monthly = await ensurePayGroup(company.id, "Monthly salaried", "MONTHLY");
+    const biweekly = await ensurePayGroup(company.id, "Bi-weekly hourly", "BIWEEKLY");
+    await ensureDemoEmployee(company.id, {
+      firstName: "Sam",
+      lastName: "Nguyen",
+      payType: "SALARY",
+      salaryAmount: 72000,
+      payGroupId: monthly.id,
+    });
+    await ensureDemoEmployee(company.id, {
+      firstName: "Riley",
+      lastName: "Patel",
+      payType: "HOURLY",
+      hourlyRate: 28.5,
+      payGroupId: biweekly.id,
+    });
+  }
+
   return company;
 }
 
@@ -99,7 +184,9 @@ async function seedUser(input) {
   const createdCompanies = [];
   for (const c of input.companies) {
     createdCompanies.push(
-      await ensureCompany(org.id, user.id, c.legalName, c.operatingName, c.provinceCode),
+      await ensureCompany(org.id, user.id, c.legalName, c.operatingName, c.provinceCode, {
+        seedPayGroups: Boolean(c.seedPayGroups),
+      }),
     );
   }
 
@@ -137,6 +224,7 @@ async function main() {
         legalName: "Prairie Demo Payroll Inc.",
         operatingName: "Prairie Demo",
         provinceCode: "SK",
+        seedPayGroups: true,
       },
     ],
   });

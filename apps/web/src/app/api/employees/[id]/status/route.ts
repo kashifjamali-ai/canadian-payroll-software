@@ -5,6 +5,10 @@ import { jsonError, jsonOk } from "@/lib/api";
 import { getApiTenant } from "@/lib/api-tenant";
 import { recordActivity } from "@/lib/activity";
 import { requestMeta } from "@/lib/auth/session";
+import {
+  recordEmployeeFieldChanges,
+  snapshotFromEmployee,
+} from "@/lib/employees/field-history";
 import { serializeEmployeeList } from "@/lib/employees/serialize";
 import { prisma } from "@/lib/prisma";
 
@@ -58,9 +62,18 @@ export async function POST(request: Request, context: RouteContext) {
       return jsonError("Unknown action.");
   }
 
+  const beforeSnapshot = snapshotFromEmployee(existing);
   const updated = await prisma.employee.update({
     where: { id },
     data: { status, payrollActive, terminationDate },
+  });
+
+  await recordEmployeeFieldChanges({
+    companyId: ctx!.activeCompany.id,
+    employeeId: id,
+    actorUserId: ctx!.user.id,
+    before: beforeSnapshot,
+    after: snapshotFromEmployee(updated),
   });
 
   await recordActivity({

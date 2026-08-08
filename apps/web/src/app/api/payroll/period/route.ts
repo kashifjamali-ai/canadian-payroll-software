@@ -59,7 +59,13 @@ export async function PATCH(request: Request) {
     return jsonError("Pay period dates overlap with an existing period.");
   }
 
-  const updated = await prisma.payPeriod.update({
+  // Paying before period end is allowed (advance pay) — warn only.
+  const warnings: string[] = [];
+  if (payDate < endDate) {
+    warnings.push("Payment date is before the period end date.");
+  }
+
+  await prisma.payPeriod.update({
     where: { id: payPeriod.id },
     data: {
       startDate,
@@ -81,6 +87,7 @@ export async function PATCH(request: Request) {
       startDate: startDate.toISOString(),
       endDate: endDate.toISOString(),
       payDate: payDate.toISOString(),
+      warnings,
     },
     ...meta,
   });
@@ -90,5 +97,8 @@ export async function PATCH(request: Request) {
     include: { payPeriod: true },
   });
 
-  return jsonOk({ payRun: serializePayRunContext(refreshed!) });
+  return jsonOk({
+    payRun: serializePayRunContext(refreshed!),
+    warnings,
+  });
 }

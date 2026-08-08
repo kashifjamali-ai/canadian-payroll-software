@@ -47,6 +47,8 @@ export function toDomainPayRunStatus(db: PayRunStatus): DomainStatusInfo {
       return { status: "COMPLETED", legacyMockPaid: true, dbStatus: db };
     case PayRunStatus.VOID:
       return { status: "VOIDED", legacyMockPaid: false, dbStatus: db };
+    case PayRunStatus.REVERSED:
+      return { status: "REVERSED", legacyMockPaid: false, dbStatus: db };
     default:
       return { status: "DRAFT", legacyMockPaid: false, dbStatus: db };
   }
@@ -68,8 +70,7 @@ export function toDbPayRunStatus(domain: DomainPayRunStatus): PayRunStatus {
     case "VOIDED":
       return PayRunStatus.VOID;
     case "REVERSED":
-      // Stored as VOID until a dedicated REVERSED enum value is added additively.
-      return PayRunStatus.VOID;
+      return PayRunStatus.REVERSED;
     case "ADJUSTMENT":
       // Adjustment runs use PayRunKind; status follows normal workflow once created.
       return PayRunStatus.DRAFT;

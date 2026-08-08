@@ -57,3 +57,22 @@ export const COMPANY_INVITE_ROLE_OPTIONS = [
 export const ACCOUNTANT_ACCESS_ROLE_OPTIONS = COMPANY_INVITE_ROLE_OPTIONS.filter(
   (opt) => opt.value !== CompanyRole.COMPANY_ADMIN,
 );
+
+/**
+ * Unified Users & access invite choices.
+ * Accountant/bookkeeper keeps ACCOUNTANT_ACCESS purpose while mapping to a company role.
+ */
+export const UNIFIED_COMPANY_INVITE_OPTIONS = [
+  ...COMPANY_INVITE_ROLE_OPTIONS.map((opt) => ({
+    id: opt.value as string,
+    value: opt.value,
+    key: opt.key,
+    purpose: "EMPLOYER_USER" as const,
+  })),
+  {
+    id: "ACCOUNTANT_BOOKKEEPER",
+    value: CompanyRole.PAYROLL_PREPARER,
+    key: "accountantBookkeeper" as const,
+    purpose: "ACCOUNTANT_ACCESS" as const,
+  },
+] as const;

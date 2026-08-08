@@ -12,12 +12,19 @@ export function mockGrossPreview(input: {
   pieceUnits?: number;
   miles?: number;
   salaryPeriodAmount?: number | null;
+  basePayAmount?: number | null;
+  /** Reference commission % on the employee record (not used for Enter Pay gross). */
+  commissionRate?: number | null;
   regularHours?: number;
   overtimeHours?: number;
   vacationHours?: number;
   statHolidayHours?: number;
   sickHours?: number;
   bonusAmount?: number;
+  /**
+   * For COMMISSION pay type: flat commission dollars for the period (gross = this amount).
+   * For other types: optional extra commission dollars from Add income.
+   */
   commissionAmount?: number;
   vacationPayout?: number;
   expenseReimbursement?: number;
@@ -53,10 +60,12 @@ export function mockGrossPreview(input: {
   if (payType === "SALARY") {
     earnings = salarySlice + rate * ot * otMult;
   } else if (payType === "PER_MILE") {
-    earnings = mileEarnings + rate * regular;
+    // Primary earnings = mileage rate × miles (not hourly × hours).
+    earnings = mileEarnings;
   } else if (payType === "PIECEWORK") {
     earnings = piece;
   } else if (payType === "COMMISSION") {
+    // Enter Pay quantity is flat Commission $ — gross is that amount directly.
     earnings = commission;
   } else {
     earnings =
@@ -67,11 +76,38 @@ export function mockGrossPreview(input: {
       rate * sickH;
   }
 
-  return round2(
-    earnings + bonus + commission + vacation + expense + other + benefit - deduction,
-  );
+  const extras =
+    payType === "COMMISSION"
+      ? bonus + vacation + expense + other + benefit - deduction
+      : bonus + commission + vacation + expense + other + benefit - deduction;
+
+  return round2(earnings + extras);
 }
 
 function round2(n: number) {
   return Math.round((n + Number.EPSILON) * 100) / 100;
+}
+
+/**
+ * Illustrative statutory breakdown for wizard Review / Approve steps.
+ * Not CRA-accurate — replaced by the production Canadian payroll engine later.
+ */
+export function mockStatutoryPreview(grossPay: number) {
+  const gross = Math.max(0, Number(grossPay) || 0);
+  const cpp = round2(Math.min(gross * 0.0595, 150));
+  const ei = round2(Math.min(gross * 0.0166, 40));
+  const tax = round2(gross * 0.12);
+  const net = round2(Math.max(0, gross - cpp - ei - tax));
+  const employerCpp = round2(cpp);
+  const employerEi = round2(ei * 1.4);
+  const employerCost = round2(gross + employerCpp + employerEi);
+  return {
+    grossPay: round2(gross),
+    cpp,
+    ei,
+    tax,
+    netPay: net,
+    employerCost,
+    estimateOnly: true as const,
+  };
 }

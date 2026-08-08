@@ -2,7 +2,8 @@ import { z } from "zod";
 import { requireCsrf } from "@/lib/api-guard";
 import { jsonError, jsonOk } from "@/lib/api";
 import { getApiTenant, requirePermission } from "@/lib/api-tenant";
-import { formatSinDisplay, decryptSin } from "@/lib/canada/sin";
+import { formatSinDisplay } from "@/lib/canada/sin";
+import { decryptSin } from "@/lib/canada/sin-crypto";
 import { requestMeta } from "@/lib/auth/session";
 import {
   assertSensitiveRevealAccess,

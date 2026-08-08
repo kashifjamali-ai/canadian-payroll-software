@@ -2,10 +2,18 @@
 
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { Link, useRouter } from "@/i18n/navigation";
-import { Modal } from "@/components/ui/modal";
 import { StatusBadge } from "@/components/shell/status-badge";
 import { apiFetch } from "@/lib/auth/fetch";
+import {
+  mergePayCodeCatalog,
+  sumLines,
+  type PayCodeCatalog,
+  type PayCodeDef,
+  type PayCodeKind,
+  type PayLineItem,
+} from "@/lib/payroll/pay-codes";
 
 type PayItem = {
   employeeId: string;
@@ -15,6 +23,8 @@ type PayItem = {
   salaryAmount: number;
   perMileRate: number | null;
   pieceRate: number;
+  commissionRate: number | null;
+  basePayAmount: number | null;
   defaultRegularHours: number | null;
   overtimeMultiplier: number;
   regularHours: number;
@@ -32,6 +42,7 @@ type PayItem = {
   otherIncome: number;
   deductionAmount: number;
   benefitAmount: number;
+  lineItems: PayLineItem[];
   grossPreview: number | null;
 };
 
@@ -43,7 +54,12 @@ type Warning = {
   employeeName?: string;
 };
 
-type ValidateError = { code: string; message: string };
+type ValidateError = {
+  code: string;
+  message: string;
+  employeeId?: string;
+  employeeName?: string;
+};
 
 type EmployeeSeed = {
   id: string;
@@ -53,6 +69,8 @@ type EmployeeSeed = {
   salaryAmount: number | null;
   perMileRate: number | null;
   pieceRate?: number | null;
+  commissionRate?: number | null;
+  basePayAmount?: number | null;
   defaultRegularHours: number | null;
   overtimeMultiplier: number;
 };
@@ -74,22 +92,62 @@ const STATUS_TONE: Record<RowStatus, "neutral" | "ok" | "warn" | "danger" | "inf
   statusLocked: "neutral",
 };
 
-type ItemModalKind = "earnings" | "deduction" | "benefit";
+function newLineId() {
+  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
+    return crypto.randomUUID();
+  }
+  return `line-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+}
 
-const EARNING_FIELDS = [
-  ["bonusAmount", "colBonus"],
-  ["commissionAmount", "colCommission"],
-  ["vacationPayout", "colVacationPayout"],
-  ["expenseReimbursement", "colExpense"],
-  ["otherIncome", "colOther"],
-] as const;
-const DEDUCTION_FIELDS = [["deductionAmount", "colDeduction"]] as const;
-const BENEFIT_FIELDS = [["benefitAmount", "colBenefit"]] as const;
+function seedLinesFromScalars(partial: {
+  bonusAmount?: number;
+  commissionAmount?: number;
+  expenseReimbursement?: number;
+  otherIncome?: number;
+  deductionAmount?: number;
+  benefitAmount?: number;
+  lineItems?: PayLineItem[] | null;
+}): PayLineItem[] {
+  if (Array.isArray(partial.lineItems) && partial.lineItems.length > 0) {
+    return partial.lineItems.map((l) => ({ ...l }));
+  }
+  const lines: PayLineItem[] = [];
+  const push = (kind: PayCodeKind, code: string, label: string, amount: number) => {
+    if (amount > 0) {
+      lines.push({ id: newLineId(), kind, code, label, amount });
+    }
+  };
+  push("INCOME", "BONUS", "Bonus", Number(partial.bonusAmount || 0));
+  push("INCOME", "COMMISSION", "Commission", Number(partial.commissionAmount || 0));
+  push("INCOME", "EXPENSE", "Expense Reimbursement", Number(partial.expenseReimbursement || 0));
+  push("INCOME", "OTHER_INCOME", "Other", Number(partial.otherIncome || 0));
+  push("DEDUCTION", "OTHER_DED", "Other", Number(partial.deductionAmount || 0));
+  push("BENEFIT", "OTHER_BEN", "Other", Number(partial.benefitAmount || 0));
+  return lines;
+}
 
-function fieldsForKind(kind: ItemModalKind) {
-  if (kind === "earnings") return EARNING_FIELDS;
-  if (kind === "deduction") return DEDUCTION_FIELDS;
-  return BENEFIT_FIELDS;
+function scalarsFromLines(lineItems: PayLineItem[], vacationPayout: number) {
+  let bonusAmount = 0;
+  let commissionAmount = 0;
+  let expenseReimbursement = 0;
+  let otherIncome = 0;
+  for (const line of lineItems) {
+    if (line.kind !== "INCOME") continue;
+    const amt = Number(line.amount || 0);
+    if (line.code === "BONUS") bonusAmount += amt;
+    else if (line.code === "COMMISSION") commissionAmount += amt;
+    else if (line.code === "EXPENSE") expenseReimbursement += amt;
+    else otherIncome += amt;
+  }
+  return {
+    bonusAmount,
+    commissionAmount,
+    expenseReimbursement,
+    otherIncome,
+    deductionAmount: sumLines(lineItems, "DEDUCTION"),
+    benefitAmount: sumLines(lineItems, "BENEFIT"),
+    vacationPayout,
+  };
 }
 
 function emptyItem(emp: EmployeeSeed): PayItem {
@@ -101,6 +159,8 @@ function emptyItem(emp: EmployeeSeed): PayItem {
     salaryAmount: emp.salaryAmount ?? 0,
     perMileRate: emp.perMileRate,
     pieceRate: emp.pieceRate ?? 0,
+    commissionRate: emp.commissionRate ?? null,
+    basePayAmount: emp.basePayAmount ?? null,
     defaultRegularHours: emp.defaultRegularHours,
     overtimeMultiplier: emp.overtimeMultiplier,
     regularHours: emp.defaultRegularHours ?? 0,
@@ -118,6 +178,7 @@ function emptyItem(emp: EmployeeSeed): PayItem {
     otherIncome: 0,
     deductionAmount: 0,
     benefitAmount: 0,
+    lineItems: [],
     grossPreview: null,
   };
 }
@@ -126,6 +187,7 @@ function primaryLabel(payType: string, t: (k: string) => string) {
   if (payType === "SALARY") return t("colSalaryPeriod");
   if (payType === "PER_MILE") return t("colMiles");
   if (payType === "PIECEWORK") return t("colPieceUnits");
+  if (payType === "COMMISSION") return t("colSalesAmount");
   return t("colRegular");
 }
 
@@ -133,6 +195,7 @@ function primaryValue(row: PayItem) {
   if (row.payType === "SALARY") return row.salaryPeriodAmount ?? 0;
   if (row.payType === "PER_MILE") return row.miles;
   if (row.payType === "PIECEWORK") return row.pieceUnits;
+  if (row.payType === "COMMISSION") return row.commissionAmount;
   return row.regularHours;
 }
 
@@ -140,7 +203,20 @@ function primaryPatch(row: PayItem, value: number): Partial<PayItem> {
   if (row.payType === "SALARY") return { salaryPeriodAmount: value };
   if (row.payType === "PER_MILE") return { miles: value };
   if (row.payType === "PIECEWORK") return { pieceUnits: value };
+  if (row.payType === "COMMISSION") return { commissionAmount: value };
   return { regularHours: value };
+}
+
+function displayEnterRate(row: PayItem) {
+  if (row.payType === "SALARY") return row.salaryAmount || 0;
+  if (row.payType === "PER_MILE") return row.perMileRate || 0;
+  if (row.payType === "PIECEWORK") return row.pieceRate || 0;
+  if (row.payType === "COMMISSION") {
+    const n = Number(row.commissionRate || 0);
+    if (n > 1) return n;
+    return Math.round(n * 10000) / 100;
+  }
+  return row.hourlyRate || 0;
 }
 
 function seedFromRow(row: PayItem): EmployeeSeed {
@@ -152,6 +228,8 @@ function seedFromRow(row: PayItem): EmployeeSeed {
     salaryAmount: row.salaryAmount,
     perMileRate: row.perMileRate,
     pieceRate: row.pieceRate,
+    commissionRate: row.commissionRate,
+    basePayAmount: row.basePayAmount,
     defaultRegularHours: row.defaultRegularHours,
     overtimeMultiplier: row.overtimeMultiplier,
   };
@@ -164,25 +242,24 @@ function hasAnyEntry(row: PayItem) {
     row.miles > 0 ||
     row.pieceUnits > 0 ||
     (row.salaryPeriodAmount ?? 0) > 0 ||
+    row.commissionAmount > 0 ||
     row.vacationHours > 0 ||
     row.statHolidayHours > 0 ||
     row.sickHours > 0 ||
-    row.bonusAmount > 0 ||
-    row.commissionAmount > 0 ||
     row.vacationPayout > 0 ||
-    row.expenseReimbursement > 0 ||
-    row.otherIncome > 0 ||
-    row.deductionAmount > 0 ||
-    row.benefitAmount > 0
+    row.lineItems.some((l) => Number(l.amount) > 0)
   );
-}
-
-function categoryTotal(row: PayItem, kind: ItemModalKind) {
-  return fieldsForKind(kind).reduce((sum, [field]) => sum + (row[field] as number), 0);
 }
 
 function warningKeyOf(w: Warning) {
   return w.messageKey ?? w.message ?? w.code;
+}
+
+function addableCodes(catalog: PayCodeCatalog, kind: PayCodeKind): PayCodeDef[] {
+  const list =
+    kind === "INCOME" ? catalog.income : kind === "DEDUCTION" ? catalog.deduction : catalog.benefit;
+  const skip = new Set(["REGULAR", "SALARY", "HOURLY", "OVERTIME", "VACATION", "HOLIDAY"]);
+  return list.filter((c) => !c.archived && (kind !== "INCOME" || !skip.has(c.code)));
 }
 
 export function EnterPayClient({ locale }: { locale: string }) {
@@ -191,9 +268,12 @@ export function EnterPayClient({ locale }: { locale: string }) {
   const tReview = useTranslations("payrollReview");
   const ta = useTranslations("payrollAction");
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const focusId = searchParams.get("focus");
 
   const [items, setItems] = useState<PayItem[]>([]);
   const [payRunStatus, setPayRunStatus] = useState<string>("DRAFT");
+  const [catalog, setCatalog] = useState<PayCodeCatalog>(() => mergePayCodeCatalog(null));
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
@@ -204,10 +284,11 @@ export function EnterPayClient({ locale }: { locale: string }) {
     errors: ValidateError[];
   }>({ checked: false, ok: false, errors: [] });
   const [message, setMessage] = useState<string | null>(null);
-  const [modalFor, setModalFor] = useState<{ employeeId: string; kind: ItemModalKind } | null>(null);
   const [search, setSearch] = useState("");
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [draftType, setDraftType] = useState<Record<string, string>>({});
+  const [draftAmount, setDraftAmount] = useState<Record<string, string>>({});
 
   const load = useCallback(() => {
     setLoading(true);
@@ -216,14 +297,29 @@ export function EnterPayClient({ locale }: { locale: string }) {
       fetch("/api/payroll/review")
         .then((r) => r.json())
         .catch(() => ({ warnings: [] })),
+      fetch("/api/companies/current")
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null),
     ])
-      .then(([hours, review]) => {
+      .then(([hours, review, companyRes]) => {
         setPayRunStatus(hours.status || "DRAFT");
         setWarnings(review.warnings || []);
-        const saved = new Map((hours.items || []).map((i: PayItem) => [i.employeeId, i]));
+        setCatalog(mergePayCodeCatalog(companyRes?.company?.payCodeCatalog ?? null));
+        const saved = new Map<string, Partial<PayItem>>(
+          (hours.items || []).map((i: PayItem) => [i.employeeId, i]),
+        );
         const rows = (hours.activeEmployees || []).map((emp: EmployeeSeed) => {
           const existing = saved.get(emp.id);
-          return existing ? { ...emptyItem(emp), ...existing, name: emp.name } : emptyItem(emp);
+          if (!existing) return emptyItem(emp);
+          const lineItems = seedLinesFromScalars(existing);
+          const scalars = scalarsFromLines(lineItems, Number(existing.vacationPayout || 0));
+          return {
+            ...emptyItem(emp),
+            ...existing,
+            name: emp.name,
+            lineItems,
+            ...scalars,
+          } as PayItem;
         });
         setItems(rows);
       })
@@ -233,6 +329,15 @@ export function EnterPayClient({ locale }: { locale: string }) {
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(() => {
+    if (!focusId || loading) return;
+    setExpanded((prev) => new Set(prev).add(focusId));
+    const el = document.getElementById(`pay-row-${focusId}`);
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  }, [focusId, loading, items.length]);
 
   const editable = payRunStatus === "DRAFT" || payRunStatus === "ENTER_PAY";
 
@@ -291,9 +396,37 @@ export function EnterPayClient({ locale }: { locale: string }) {
     }
   }
 
+  function friendlyError(e: ValidateError) {
+    try {
+      return ta(`error${e.code}` as "errorEMPTY_EARNINGS", { name: e.employeeName ?? "" });
+    } catch {
+      return e.message || e.code;
+    }
+  }
+
   function updateItem(employeeId: string, patch: Partial<PayItem>) {
     setDirty(true);
-    setItems((prev) => prev.map((row) => (row.employeeId === employeeId ? { ...row, ...patch } : row)));
+    setItems((prev) =>
+      prev.map((row) => {
+        if (row.employeeId !== employeeId) return row;
+        const next = { ...row, ...patch };
+        if (patch.lineItems || patch.vacationPayout != null) {
+          const scalars = scalarsFromLines(next.lineItems, next.vacationPayout);
+          return { ...next, ...scalars };
+        }
+        return next;
+      }),
+    );
+  }
+
+  function expandEmployee(employeeId: string) {
+    setExpanded((prev) => new Set(prev).add(employeeId));
+    requestAnimationFrame(() => {
+      document.getElementById(`pay-row-${employeeId}`)?.scrollIntoView({
+        behavior: "smooth",
+        block: "center",
+      });
+    });
   }
 
   function toggleExpand(employeeId: string) {
@@ -327,16 +460,57 @@ export function EnterPayClient({ locale }: { locale: string }) {
     });
   }
 
+  function draftKey(employeeId: string, kind: PayCodeKind) {
+    return `${employeeId}:${kind}`;
+  }
+
+  function addLine(employeeId: string, kind: PayCodeKind) {
+    const key = draftKey(employeeId, kind);
+    const code = draftType[key];
+    const amount = parseFloat(draftAmount[key] || "0") || 0;
+    if (!code || amount <= 0) {
+      setMessage(t("chooseTypeAndAmount"));
+      return;
+    }
+    const codes = addableCodes(catalog, kind);
+    const def = codes.find((c) => c.code === code);
+    if (!def) return;
+    const row = items.find((i) => i.employeeId === employeeId);
+    if (!row) return;
+    const nextLines = [
+      ...row.lineItems,
+      { id: newLineId(), kind, code: def.code, label: def.label, amount },
+    ];
+    updateItem(employeeId, { lineItems: nextLines });
+    setDraftAmount((prev) => ({ ...prev, [key]: "" }));
+  }
+
+  function removeLine(employeeId: string, lineId: string) {
+    const row = items.find((i) => i.employeeId === employeeId);
+    if (!row) return;
+    updateItem(employeeId, { lineItems: row.lineItems.filter((l) => l.id !== lineId) });
+  }
+
   function fillStandard() {
     const targetIds = selected.size > 0 ? selected : null;
     if (targetIds && !window.confirm(t("confirmBulk", { count: targetIds.size }))) return;
     setDirty(true);
     setItems((prev) =>
-      prev.map((row) =>
-        !targetIds || targetIds.has(row.employeeId)
-          ? { ...row, regularHours: row.defaultRegularHours ?? 40 }
-          : row,
-      ),
+      prev.map((row) => {
+        if (targetIds && !targetIds.has(row.employeeId)) return row;
+        if (row.payType === "SALARY") {
+          return {
+            ...row,
+            salaryPeriodAmount:
+              row.salaryPeriodAmount ||
+              (row.salaryAmount != null ? Number((row.salaryAmount / 26).toFixed(2)) : 0),
+          };
+        }
+        if (row.payType === "HOURLY" || !row.payType) {
+          return { ...row, regularHours: row.defaultRegularHours ?? 40 };
+        }
+        return row;
+      }),
     );
   }
 
@@ -355,9 +529,16 @@ export function EnterPayClient({ locale }: { locale: string }) {
   }
 
   async function validateSelected() {
+    if (selected.size === 0) {
+      setMessage(t("selectToValidate"));
+      return;
+    }
     setSaving(true);
     setMessage(null);
-    const res = await apiFetch("/api/payroll/validate", { method: "POST" });
+    const res = await apiFetch("/api/payroll/validate", {
+      method: "POST",
+      body: JSON.stringify({ employeeIds: [...selected] }),
+    });
     const data = await res.json();
     setSaving(false);
     setValidation({ checked: true, ok: Boolean(data.ok), errors: data.errors || [] });
@@ -370,24 +551,24 @@ export function EnterPayClient({ locale }: { locale: string }) {
     const response = await apiFetch("/api/payroll/hours", {
       method: "POST",
       body: JSON.stringify({
-        items: items.map(({ employeeId, ...rest }) => ({
-          employeeId,
-          regularHours: rest.regularHours,
-          overtimeHours: rest.overtimeHours,
-          vacationHours: rest.vacationHours,
-          statHolidayHours: rest.statHolidayHours,
-          sickHours: rest.sickHours,
-          bonusAmount: rest.bonusAmount,
-          commissionAmount: rest.commissionAmount,
-          pieceUnits: rest.pieceUnits,
-          pieceRate: rest.pieceRate,
-          miles: rest.miles,
-          salaryPeriodAmount: rest.salaryPeriodAmount,
-          expenseReimbursement: rest.expenseReimbursement,
-          otherIncome: rest.otherIncome,
-          deductionAmount: rest.deductionAmount,
-          benefitAmount: rest.benefitAmount,
-        })),
+        items: items.map((row) => {
+          const scalars = scalarsFromLines(row.lineItems, row.vacationPayout);
+          return {
+            employeeId: row.employeeId,
+            regularHours: row.regularHours,
+            overtimeHours: row.overtimeHours,
+            vacationHours: row.vacationHours,
+            statHolidayHours: row.statHolidayHours,
+            sickHours: row.sickHours,
+            pieceUnits: row.pieceUnits,
+            pieceRate: row.pieceRate,
+            hourlyRate: row.hourlyRate,
+            miles: row.miles,
+            salaryPeriodAmount: row.salaryPeriodAmount,
+            lineItems: row.lineItems,
+            ...scalars,
+          };
+        }),
         submitForReview,
       }),
     });
@@ -414,6 +595,77 @@ export function EnterPayClient({ locale }: { locale: string }) {
     }
   }
 
+  function renderLineSection(row: PayItem, kind: PayCodeKind) {
+    const lines = row.lineItems.filter((l) => l.kind === kind);
+    const codes = addableCodes(catalog, kind);
+    const key = draftKey(row.employeeId, kind);
+    const title =
+      kind === "INCOME" ? t("earningsLines") : kind === "DEDUCTION" ? t("deductionsTotal") : t("benefitsTotal");
+    const addLabel =
+      kind === "INCOME" ? t("addEarnings") : kind === "DEDUCTION" ? t("addDeduction") : t("addBenefit");
+
+    return (
+      <div className="pay-line-section stack">
+        <div className="page-header" style={{ marginBottom: 0 }}>
+          <strong>{title}</strong>
+          <span className="muted">{currency(sumLines(lines))}</span>
+        </div>
+        {lines.length === 0 ? <p className="muted">{t("noItems")}</p> : null}
+        <ul className="pay-line-list">
+          {lines.map((line) => (
+            <li key={line.id}>
+              <span>
+                {line.label}
+                {line.note ? ` — ${line.note}` : ""}
+              </span>
+              <strong>{currency(line.amount)}</strong>
+              {editable ? (
+                <button
+                  type="button"
+                  className="button-link"
+                  onClick={() => removeLine(row.employeeId, line.id)}
+                >
+                  {t("removeLine")}
+                </button>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+        {editable ? (
+          <div className="pay-line-add">
+            <label>
+              <span className="muted">{t("chooseType")}</span>
+              <select
+                value={draftType[key] ?? ""}
+                onChange={(e) => setDraftType((prev) => ({ ...prev, [key]: e.target.value }))}
+              >
+                <option value="">{t("chooseType")}</option>
+                {codes.map((c) => (
+                  <option key={c.code} value={c.code}>
+                    {c.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              <span className="muted">{t("itemAmount")}</span>
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                value={draftAmount[key] ?? ""}
+                onChange={(e) => setDraftAmount((prev) => ({ ...prev, [key]: e.target.value }))}
+              />
+            </label>
+            <button type="button" className="button-secondary" onClick={() => addLine(row.employeeId, kind)}>
+              {addLabel}
+            </button>
+          </div>
+        ) : null}
+      </div>
+    );
+  }
+
   if (loading) return <p className="muted">{t("loading")}</p>;
 
   if (items.length === 0) {
@@ -428,7 +680,6 @@ export function EnterPayClient({ locale }: { locale: string }) {
     );
   }
 
-  const modalRow = modalFor ? items.find((i) => i.employeeId === modalFor.employeeId) : null;
   const allVisibleSelected =
     filteredItems.length > 0 && filteredItems.every((r) => selected.has(r.employeeId));
 
@@ -466,10 +717,34 @@ export function EnterPayClient({ locale }: { locale: string }) {
           {validation.errors.length > 0 ? (
             <div>
               <strong>{t("blocking")}</strong>
-              <ul>
-                {validation.errors.map((e) => (
-                  <li key={e.code}>{e.message}</li>
-                ))}
+              <ul className="issue-list">
+                {validation.errors.map((e, idx) => {
+                  const targetId = e.employeeId ?? (selected.size === 1 ? [...selected][0] : null);
+                  return (
+                    <li key={`${e.code}-${e.employeeId ?? idx}`}>
+                      <span>{friendlyError(e)}</span>
+                      {targetId ? (
+                        <button
+                          type="button"
+                          className="button-link"
+                          onClick={() => expandEmployee(targetId)}
+                        >
+                          {ta("goFix")}
+                        </button>
+                      ) : selected.size > 0 ? (
+                        <button
+                          type="button"
+                          className="button-link"
+                          onClick={() => {
+                            for (const id of selected) expandEmployee(id);
+                          }}
+                        >
+                          {ta("goFix")}
+                        </button>
+                      ) : null}
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           ) : (
@@ -478,9 +753,20 @@ export function EnterPayClient({ locale }: { locale: string }) {
           {warnings.length > 0 ? (
             <div>
               <strong>{t("warningLevel")}</strong>
-              <ul>
+              <ul className="issue-list">
                 {warnings.map((w, idx) => (
-                  <li key={`${w.code}-${w.employeeId ?? idx}`}>{warningText(w)}</li>
+                  <li key={`${w.code}-${w.employeeId ?? idx}`}>
+                    <span>{warningText(w)}</span>
+                    {w.employeeId ? (
+                      <button
+                        type="button"
+                        className="button-link"
+                        onClick={() => expandEmployee(w.employeeId!)}
+                      >
+                        {ta("goFix")}
+                      </button>
+                    ) : null}
+                  </li>
                 ))}
               </ul>
             </div>
@@ -512,9 +798,11 @@ export function EnterPayClient({ locale }: { locale: string }) {
           const status = rowStatus(row);
           const rowWarnings = warnings.filter((w) => w.employeeId === row.employeeId);
           const isExpanded = expanded.has(row.employeeId);
+          const earningsTotal = sumLines(row.lineItems, "INCOME") + row.vacationPayout;
+          const hoursDisplay = primaryValue(row);
           return (
-            <article key={row.employeeId} className="pay-row">
-              <div className="pay-row-summary">
+            <article key={row.employeeId} id={`pay-row-${row.employeeId}`} className="pay-row">
+              <div className="pay-row-summary pay-row-summary-rich">
                 {editable ? (
                   <input
                     type="checkbox"
@@ -529,59 +817,31 @@ export function EnterPayClient({ locale }: { locale: string }) {
                   <strong>{row.name}</strong>
                   <div className="muted">{payTypeLabel(row.payType)}</div>
                 </div>
-                <StatusBadge label={t(status)} tone={STATUS_TONE[status]} />
-                <label className="payroll-field compact">
-                  <span>{t("colRate")}</span>
-                  {row.payType === "SALARY" ? (
-                    <span>{currency(row.salaryAmount)}</span>
-                  ) : (
-                    <input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      disabled={!editable}
-                      value={row.payType === "PIECEWORK" ? row.pieceRate : row.hourlyRate}
-                      onChange={(e) =>
-                        updateItem(
-                          row.employeeId,
-                          row.payType === "PIECEWORK"
-                            ? { pieceRate: parseFloat(e.target.value) || 0 }
-                            : { hourlyRate: parseFloat(e.target.value) || 0 },
-                        )
-                      }
-                    />
-                  )}
-                </label>
-                <label className="payroll-field compact">
-                  <span>{primaryLabel(row.payType, t)}</span>
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.25"
-                    disabled={!editable}
-                    value={primaryValue(row)}
-                    onChange={(e) =>
-                      updateItem(row.employeeId, primaryPatch(row, parseFloat(e.target.value) || 0))
-                    }
-                  />
-                </label>
-                <label className="payroll-field compact">
-                  <span>{t("colOt")}</span>
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.25"
-                    disabled={!editable}
-                    value={row.overtimeHours}
-                    onChange={(e) =>
-                      updateItem(row.employeeId, { overtimeHours: parseFloat(e.target.value) || 0 })
-                    }
-                  />
-                </label>
+                <div className="pay-metric">
+                  <span className="muted">{t("colHours")}</span>
+                  <strong>{hoursDisplay}</strong>
+                </div>
+                <div className="pay-metric">
+                  <span className="muted">{t("colVacation")}</span>
+                  <strong>{row.vacationHours}</strong>
+                </div>
+                <div className="pay-metric">
+                  <span className="muted">{t("earningsLines")}</span>
+                  <strong>{currency(earningsTotal)}</strong>
+                </div>
+                <div className="pay-metric">
+                  <span className="muted">{t("deductionsTotal")}</span>
+                  <strong>{currency(row.deductionAmount)}</strong>
+                </div>
+                <div className="pay-metric">
+                  <span className="muted">{t("benefitsTotal")}</span>
+                  <strong>{currency(row.benefitAmount)}</strong>
+                </div>
                 <div className="payroll-gross-preview">
                   <span className="muted">{t("colGrossPreview")}</span>
                   <strong>{row.grossPreview != null ? currency(row.grossPreview) : "—"}</strong>
                 </div>
+                <StatusBadge label={t(status)} tone={STATUS_TONE[status]} />
                 <button
                   type="button"
                   className="button-link"
@@ -606,6 +866,58 @@ export function EnterPayClient({ locale }: { locale: string }) {
                   ) : null}
 
                   <div className="payroll-row-main">
+                    <label className="payroll-field compact">
+                      <span>{t("colRate")}</span>
+                      {row.payType === "COMMISSION" ? (
+                        <span>
+                          {displayEnterRate(row) > 0 ? `${displayEnterRate(row)}%` : "—"}
+                        </span>
+                      ) : row.payType === "SALARY" || row.payType === "PER_MILE" ? (
+                        <span>{currency(displayEnterRate(row))}</span>
+                      ) : (
+                        <input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          disabled={!editable}
+                          value={row.payType === "PIECEWORK" ? row.pieceRate : row.hourlyRate}
+                          onChange={(e) =>
+                            updateItem(
+                              row.employeeId,
+                              row.payType === "PIECEWORK"
+                                ? { pieceRate: parseFloat(e.target.value) || 0 }
+                                : { hourlyRate: parseFloat(e.target.value) || 0 },
+                            )
+                          }
+                        />
+                      )}
+                    </label>
+                    <label className="payroll-field compact">
+                      <span>{primaryLabel(row.payType, t)}</span>
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.25"
+                        disabled={!editable}
+                        value={primaryValue(row)}
+                        onChange={(e) =>
+                          updateItem(row.employeeId, primaryPatch(row, parseFloat(e.target.value) || 0))
+                        }
+                      />
+                    </label>
+                    <label className="payroll-field compact">
+                      <span>{t("colOt")}</span>
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.25"
+                        disabled={!editable}
+                        value={row.overtimeHours}
+                        onChange={(e) =>
+                          updateItem(row.employeeId, { overtimeHours: parseFloat(e.target.value) || 0 })
+                        }
+                      />
+                    </label>
                     <label className="payroll-field compact">
                       <span>{t("colVacation")}</span>
                       <input
@@ -647,46 +959,26 @@ export function EnterPayClient({ locale }: { locale: string }) {
                         }
                       />
                     </label>
+                    <label className="payroll-field compact">
+                      <span>{t("colVacationPayout")}</span>
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        disabled={!editable}
+                        value={row.vacationPayout}
+                        onChange={(e) =>
+                          updateItem(row.employeeId, {
+                            vacationPayout: parseFloat(e.target.value) || 0,
+                          })
+                        }
+                      />
+                    </label>
                   </div>
 
-                  <dl className="review-dl">
-                    <dt>{t("earningsTotal")}</dt>
-                    <dd>{currency(categoryTotal(row, "earnings"))}</dd>
-                    <dt>{t("deductionsTotal")}</dt>
-                    <dd>{currency(row.deductionAmount)}</dd>
-                    <dt>{t("benefitsTotal")}</dt>
-                    <dd>{currency(row.benefitAmount)}</dd>
-                  </dl>
-
-                  <div className="quick-actions">
-                    {editable ? (
-                      <>
-                        <button
-                          type="button"
-                          className="button-secondary"
-                          onClick={() => setModalFor({ employeeId: row.employeeId, kind: "earnings" })}
-                        >
-                          {t("addEarnings")}
-                        </button>
-                        <button
-                          type="button"
-                          className="button-secondary"
-                          onClick={() => setModalFor({ employeeId: row.employeeId, kind: "deduction" })}
-                        >
-                          {t("addDeduction")}
-                        </button>
-                        <button
-                          type="button"
-                          className="button-secondary"
-                          onClick={() => setModalFor({ employeeId: row.employeeId, kind: "benefit" })}
-                        >
-                          {t("addBenefit")}
-                        </button>
-                      </>
-                    ) : (
-                      <span className="badge neutral">{t("editPay")}</span>
-                    )}
-                  </div>
+                  {renderLineSection(row, "INCOME")}
+                  {renderLineSection(row, "DEDUCTION")}
+                  {renderLineSection(row, "BENEFIT")}
                 </div>
               ) : null}
             </article>
@@ -738,56 +1030,13 @@ export function EnterPayClient({ locale }: { locale: string }) {
           <button
             type="button"
             className="button-link"
-            aria-label="Clear selection"
+            aria-label={t("clearSelection")}
             onClick={() => setSelected(new Set())}
           >
             ×
           </button>
         </div>
       ) : null}
-
-      <Modal
-        open={modalFor != null}
-        onClose={() => setModalFor(null)}
-        title={
-          modalFor?.kind === "earnings"
-            ? t("addEarnings")
-            : modalFor?.kind === "deduction"
-              ? t("addDeduction")
-              : t("addBenefit")
-        }
-      >
-        {modalFor && modalRow ? (
-          <div className="stack">
-            <strong>{modalRow.name}</strong>
-            {fieldsForKind(modalFor.kind).map(([field, labelKey]) => (
-              <label key={field}>
-                {t(labelKey)}
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={modalRow[field]}
-                  onChange={(e) =>
-                    updateItem(modalRow.employeeId, { [field]: parseFloat(e.target.value) || 0 })
-                  }
-                />
-              </label>
-            ))}
-            <p className="muted">
-              {modalFor.kind === "earnings"
-                ? t("earningsTotal")
-                : modalFor.kind === "deduction"
-                  ? t("deductionsTotal")
-                  : t("benefitsTotal")}
-              : {currency(categoryTotal(modalRow, modalFor.kind))}
-            </p>
-            <button type="button" className="button-primary" onClick={() => setModalFor(null)}>
-              {t("saveItem")}
-            </button>
-          </div>
-        ) : null}
-      </Modal>
     </section>
   );
 }

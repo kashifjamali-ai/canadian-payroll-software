@@ -16,9 +16,13 @@ const SEARCH_THRESHOLD = 8;
 export function CompanySwitcher({
   companies,
   activeCompanyId,
+  label,
+  emptyLabel,
 }: {
   companies: CompanyOption[];
   activeCompanyId: string | null;
+  label?: string;
+  emptyLabel?: string;
 }) {
   const t = useTranslations("company");
   const router = useRouter();
@@ -26,6 +30,7 @@ export function CompanySwitcher({
   const [search, setSearch] = useState("");
   const [error, setError] = useState<string | null>(null);
 
+  const switcherLabel = label || t("switcherLabel");
   const active = companies.find((c) => c.id === activeCompanyId) || companies[0];
   const searchable = companies.length >= SEARCH_THRESHOLD;
 
@@ -35,18 +40,25 @@ export function CompanySwitcher({
     return companies.filter((c) => c.legalName.toLowerCase().includes(q));
   }, [companies, search]);
 
-  if (companies.length === 0) return null;
+  if (companies.length === 0) {
+    return emptyLabel ? (
+      <div className="company-switcher company-switcher-static">
+        <span className="muted">{emptyLabel}</span>
+      </div>
+    ) : null;
+  }
 
-  if (companies.length === 1) {
+  if (companies.length === 1 && !label) {
     return (
-      <div className="company-switcher company-switcher-static" aria-label={t("switcherLabel")}>
-        <span className="muted">{t("switcherLabel")}</span>
+      <div className="company-switcher company-switcher-static" aria-label={switcherLabel}>
+        <span className="muted">{switcherLabel}</span>
         <strong className="company-name-display">{active.legalName}</strong>
       </div>
     );
   }
 
   async function switchCompany(companyId: string) {
+    if (!companyId) return;
     setValue(companyId);
     setError(null);
     const response = await apiFetch("/api/companies/switch", {
@@ -58,11 +70,14 @@ export function CompanySwitcher({
       return;
     }
     router.refresh();
+    if (typeof window !== "undefined") {
+      window.location.href = "/dashboard";
+    }
   }
 
   return (
     <div className="company-switcher">
-      <label htmlFor="company-switcher">{t("switcherLabel")}</label>
+      <label htmlFor="company-switcher">{switcherLabel}</label>
       {searchable ? (
         <input
           type="search"
@@ -75,9 +90,12 @@ export function CompanySwitcher({
       ) : null}
       <select
         id="company-switcher"
-        value={value || active.id}
+        value={value || active?.id || ""}
         onChange={(event) => void switchCompany(event.target.value)}
       >
+        {!activeCompanyId && emptyLabel ? (
+          <option value="">{emptyLabel}</option>
+        ) : null}
         {filtered.map((company) => (
           <option key={company.id} value={company.id}>
             {company.legalName}

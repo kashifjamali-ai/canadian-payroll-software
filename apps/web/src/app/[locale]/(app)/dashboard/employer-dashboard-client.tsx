@@ -3,9 +3,9 @@
 import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 import { Link } from "@/i18n/navigation";
-import { ActivityTimeline } from "@/components/activity-timeline";
 import { PageHeader } from "@/components/shell/page-header";
 import { StatusBadge, toneForPayRunStatus } from "@/components/shell/status-badge";
+import { apiFetch } from "@/lib/auth/fetch";
 
 type DashboardData = {
   employeeCount: number;
@@ -13,6 +13,8 @@ type DashboardData = {
   payrollsThisYear: number;
   totalPayrollThisMonth: number;
   craRemittanceDue: string | null;
+  autoRunEnabled?: boolean;
+  autoRunDaysBefore?: number;
   outstandingTasks: { id: string; label: string; href: string }[];
   pendingInvitationCount: number;
   payrollStatus: string | null;
@@ -27,21 +29,16 @@ type DashboardData = {
     totalNet?: number | null;
     paidAt?: string | null;
   }[];
-  recentEmployeeChanges: {
-    id: string;
-    summary: string;
-    createdAt: string;
-  }[];
 };
 
 function nextPayrollAction(domainStatus: string | null, locked: boolean) {
-  if (!domainStatus) return { href: "/payroll/enter", labelKey: "startPayroll" as const };
-  if (domainStatus === "REVIEW") return { href: "/payroll/review", labelKey: "reviewPayroll" as const };
+  if (!domainStatus) return { href: "/payroll", labelKey: "startPayroll" as const };
+  if (domainStatus === "REVIEW") return { href: "/payroll?step=4", labelKey: "reviewPayroll" as const };
   if (locked || domainStatus === "COMPLETED" || domainStatus === "VOIDED" || domainStatus === "REVERSED") {
     return { href: "/payroll/complete", labelKey: "viewFinalized" as const };
   }
   if (domainStatus === "DRAFT" || domainStatus === "ENTER_PAY") {
-    return { href: "/payroll/enter", labelKey: "continuePayroll" as const };
+    return { href: "/payroll", labelKey: "continuePayroll" as const };
   }
   return { href: "/payroll", labelKey: "startPayroll" as const };
 }
@@ -65,6 +62,7 @@ export function EmployerDashboardClient({ locale }: { locale: string }) {
   const tWorkflow = useTranslations("payrollWorkflow");
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [autoBusy, setAutoBusy] = useState(false);
 
   useEffect(() => {
     fetch("/api/dashboard")
@@ -72,6 +70,18 @@ export function EmployerDashboardClient({ locale }: { locale: string }) {
       .then((json) => setData(json))
       .finally(() => setLoading(false));
   }, []);
+
+  async function toggleAutoRun(enabled: boolean) {
+    setAutoBusy(true);
+    const res = await apiFetch("/api/companies/current", {
+      method: "PATCH",
+      body: JSON.stringify({ payrollFoundation: { autoRunEnabled: enabled } }),
+    });
+    setAutoBusy(false);
+    if (res.ok) {
+      setData((prev) => (prev ? { ...prev, autoRunEnabled: enabled } : prev));
+    }
+  }
 
   const domainStatus = data?.payrollDomainStatus ?? null;
   const statusLabel = domainStatus ? t(`status.${domainStatus}` as "status.DRAFT") : t("statusNone");
@@ -102,26 +112,24 @@ export function EmployerDashboardClient({ locale }: { locale: string }) {
         </div>
       </section>
 
-      <section className="card stack">
-        <div className="dashboard-widgets">
-          <div className="dashboard-widget">
-            <span className="muted">{t("activeEmployees")}</span>
-            <strong>{loading ? "…" : (data?.employeeCount ?? 0)}</strong>
-          </div>
-          <div className="dashboard-widget">
-            <span className="muted">{t("payrollsThisYear")}</span>
-            <strong>{loading ? "…" : (data?.payrollsThisYear ?? 0)}</strong>
-          </div>
-          <div className="dashboard-widget">
-            <span className="muted">{t("totalPayrollThisMonth")}</span>
-            <strong>
-              {loading ? "…" : formatMoney(data?.totalPayrollThisMonth ?? 0, locale)}
-            </strong>
-          </div>
-          <div className="dashboard-widget">
-            <span className="muted">{t("craRemittanceDue")}</span>
-            <strong>{loading ? "…" : formatDate(data?.craRemittanceDue ?? null, locale)}</strong>
-          </div>
+      <section className="dashboard-stats" aria-label={t("welcome")}>
+        <div className="dashboard-stat">
+          <span className="muted">{t("activeEmployees")}</span>
+          <strong>{loading ? "…" : (data?.employeeCount ?? 0)}</strong>
+        </div>
+        <div className="dashboard-stat">
+          <span className="muted">{t("payrollsThisYear")}</span>
+          <strong>{loading ? "…" : (data?.payrollsThisYear ?? 0)}</strong>
+        </div>
+        <div className="dashboard-stat">
+          <span className="muted">{t("totalPayrollThisMonth")}</span>
+          <strong>
+            {loading ? "…" : formatMoney(data?.totalPayrollThisMonth ?? 0, locale)}
+          </strong>
+        </div>
+        <div className="dashboard-stat">
+          <span className="muted">{t("craRemittanceDue")}</span>
+          <strong>{loading ? "…" : formatDate(data?.craRemittanceDue ?? null, locale)}</strong>
         </div>
       </section>
 
@@ -146,62 +154,42 @@ export function EmployerDashboardClient({ locale }: { locale: string }) {
           <Link href="/employees/new" className="button-primary">
             {t("addEmployee")}
           </Link>
-          <Link href="/payroll" className="button-secondary">
-            {t("runPayroll")}
-          </Link>
-          <Link href="/company-settings" className="button-link">
-            {tNav("settings")}
-          </Link>
         </div>
+        <details className="dashboard-advanced">
+          <summary>{t("advancedSettings")}</summary>
+          <div className="stack" style={{ marginTop: "0.65rem" }}>
+            <label className="settings-switch">
+              <span>{t("autopilot")}</span>
+              <span className="settings-switch-label" data-on={Boolean(data?.autoRunEnabled)}>
+                {data?.autoRunEnabled ? t("autopilotOn") : ""}
+              </span>
+              <input
+                type="checkbox"
+                role="switch"
+                checked={Boolean(data?.autoRunEnabled)}
+                disabled={loading || autoBusy}
+                onChange={(e) => void toggleAutoRun(e.target.checked)}
+              />
+              <span className="settings-switch-track" aria-hidden />
+            </label>
+            <p className="muted field-hint">
+              {t("autopilotHint", { count: data?.autoRunDaysBefore ?? 2 })}
+            </p>
+            <div className="inline-actions">
+              <Link href="/company-settings" className="button-link">
+                {tNav("settings")}
+              </Link>
+              <Link href="/company-settings?tab=payrollSettings" className="button-link">
+                {t("payrollSettingsLink")}
+              </Link>
+              <Link href="/reports" className="button-link">
+                {tNav("reports")}
+              </Link>
+            </div>
+          </div>
+        </details>
       </section>
 
-      <section className="card stack">
-        <h2>{t("recentPayrollRuns")}</h2>
-        {loading || !data?.recentPayrollRuns?.length ? (
-          <p className="muted">{t("noRecentPayroll")}</p>
-        ) : (
-          <ul className="timeline">
-            {data.recentPayrollRuns.map((run) => (
-              <li key={run.id} className="timeline-item">
-                <span className="timeline-dot" aria-hidden />
-                <div>
-                  <strong>{run.label}</strong>
-                  <p className="timeline-meta muted">
-                    {t(`status.${run.status}` as "status.DRAFT")}
-                    {run.totalGross != null
-                      ? ` · ${formatMoney(run.totalGross, locale)}`
-                      : ""}
-                  </p>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      <section className="card stack">
-        <h2>{t("recentEmployeeChanges")}</h2>
-        {loading || !data?.recentEmployeeChanges?.length ? (
-          <p className="muted">{t("noEmployeeChanges")}</p>
-        ) : (
-          <ul className="timeline">
-            {data.recentEmployeeChanges.map((event) => (
-              <li key={event.id} className="timeline-item">
-                <span className="timeline-dot" aria-hidden />
-                <div>
-                  <strong>{event.summary}</strong>
-                  <p className="timeline-meta muted">{formatDate(event.createdAt, locale)}</p>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      <section className="card stack">
-        <h2>{t("recentActivity")}</h2>
-        <ActivityTimeline limit={8} />
-      </section>
     </div>
   );
 }

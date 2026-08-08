@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { Link, usePathname, useRouter } from "@/i18n/navigation";
+import { useRouter } from "@/i18n/navigation";
 import { CompanySwitcher } from "@/components/company-switcher";
 import { apiFetch } from "@/lib/auth/fetch";
 
@@ -12,6 +12,10 @@ type CompanyOption = {
   role: string;
 };
 
+/**
+ * Single blue info banner when accountant is inside a client workspace.
+ * No portal badges, no duplicated "Accountant View" labels.
+ */
 export function ClientContextBanner({
   clientName,
   firmName,
@@ -25,14 +29,9 @@ export function ClientContextBanner({
 }) {
   const t = useTranslations("nav");
   const router = useRouter();
-  const pathname = usePathname();
   const [busy, setBusy] = useState(false);
-  const onFirmRoute =
-    pathname.startsWith("/clients") ||
-    pathname.startsWith("/accountant-users") ||
-    pathname.startsWith("/organization-settings");
 
-  async function backToFirm() {
+  async function returnToFirm() {
     setBusy(true);
     await apiFetch("/api/companies/clear-active", {
       method: "POST",
@@ -42,15 +41,13 @@ export function ClientContextBanner({
     router.refresh();
   }
 
-  if (onFirmRoute) return null;
-
   return (
-    <div className="client-context-banner" role="region" aria-label={t("accountantViewLabel")}>
+    <div className="client-context-banner client-context-banner-info" role="status">
       <div className="client-context-banner-main">
-        <strong>{t("accountantViewBanner", { client: clientName })}</strong>
+        <strong>{t("viewingClient", { client: clientName })}</strong>
         {firmName ? (
           <span className="muted">
-            {t("accountantPortal")}: {firmName}
+            {t("firmLabel")}: {firmName}
           </span>
         ) : null}
       </div>
@@ -59,14 +56,15 @@ export function ClientContextBanner({
           type="button"
           className="button-secondary"
           disabled={busy}
-          onClick={() => void backToFirm()}
+          onClick={() => void returnToFirm()}
         >
-          {t("backToAccountantPortal")}
+          {t("returnToFirm")}
         </button>
-        <Link href="/clients" className="button-link">
-          {t("clients")}
-        </Link>
-        <CompanySwitcher companies={companies} activeCompanyId={activeCompanyId} />
+        <CompanySwitcher
+          companies={companies}
+          activeCompanyId={activeCompanyId}
+          label={t("switchClient")}
+        />
       </div>
     </div>
   );

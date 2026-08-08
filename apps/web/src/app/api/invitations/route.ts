@@ -16,13 +16,22 @@ import { requestMeta } from "@/lib/auth/session";
 import { sendDevEmail } from "@/lib/email/dev-email";
 import { prisma } from "@/lib/prisma";
 
+const INVITE_PURPOSES = ["EMPLOYER_USER", "ACCOUNTANT_ACCESS", "FIRM_USER"] as const;
+
 const createSchema = z.object({
   email: z.string().trim().email().max(200),
   target: z.enum(["ORGANIZATION", "COMPANY"]),
   orgRole: z.nativeEnum(OrgRole).optional(),
   companyRole: z.nativeEnum(CompanyRole).optional(),
   companyId: z.string().optional(),
+  purpose: z.enum(INVITE_PURPOSES).optional(),
+  clientIds: z.array(z.string()).optional(),
 });
+
+function parseClientIds(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((id): id is string => typeof id === "string");
+}
 
 export async function GET() {
   const { error, ctx } = await getApiTenant();
@@ -53,6 +62,8 @@ export async function GET() {
       companyRole: inv.companyRole,
       companyId: inv.companyId,
       organizationId: inv.organizationId,
+      purpose: inv.purpose,
+      clientIds: parseClientIds(inv.assignedClientIds),
       expiresAt: inv.expiresAt.toISOString(),
       createdAt: inv.createdAt.toISOString(),
     })),
@@ -78,6 +89,12 @@ export async function POST(request: Request) {
       ? InvitationTarget.ORGANIZATION
       : InvitationTarget.COMPANY;
 
+  let purpose = parsed.data.purpose;
+  if (!purpose) {
+    purpose =
+      target === InvitationTarget.ORGANIZATION ? "FIRM_USER" : "EMPLOYER_USER";
+  }
+
   if (target === InvitationTarget.ORGANIZATION) {
     const permError = requirePermission(ctx!, "org.invite");
     if (permError) return permError;
@@ -91,6 +108,16 @@ export async function POST(request: Request) {
     if (!companyId) {
       return jsonError("No company selected.", 400);
     }
+  }
+
+  let assignedClientIds: string[] | undefined;
+  if (target === InvitationTarget.ORGANIZATION && parsed.data.clientIds?.length) {
+    const orgId = ctx!.organization!.id;
+    const authorized = await prisma.company.findMany({
+      where: { organizationId: orgId, id: { in: parsed.data.clientIds } },
+      select: { id: true },
+    });
+    assignedClientIds = authorized.map((c) => c.id);
   }
 
   const rawToken = generateToken(32);
@@ -109,6 +136,8 @@ export async function POST(request: Request) {
           : undefined,
       orgRole: parsed.data.orgRole,
       companyRole: parsed.data.companyRole,
+      purpose,
+      assignedClientIds: assignedClientIds ?? undefined,
       tokenHash: sha256(rawToken),
       expiresAt,
       invitedByUserId: ctx!.user.id,

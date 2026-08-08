@@ -1,4 +1,4 @@
-import { EmployeeStatus, EmploymentType, PayRunStatus } from "@prisma/client";
+import { EmployeeStatus, PayRunStatus } from "@prisma/client";
 import { z } from "zod";
 import { requireCsrf } from "@/lib/api-guard";
 import { jsonError, jsonOk } from "@/lib/api";
@@ -6,6 +6,7 @@ import { getApiTenant, requirePermission } from "@/lib/api-tenant";
 import { recordActivity } from "@/lib/activity";
 import { requestMeta } from "@/lib/auth/session";
 import { mockGrossPreview } from "@/lib/payroll/mock-calc";
+import { sumLines, type PayLineItem } from "@/lib/payroll/pay-codes";
 import {
   isEditablePayRunStatus,
   toDomainPayRunStatus,
@@ -17,6 +18,15 @@ import {
 } from "@/lib/payroll/workflow";
 import { prisma } from "@/lib/prisma";
 
+const lineItemSchema = z.object({
+  id: z.string(),
+  kind: z.enum(["INCOME", "DEDUCTION", "BENEFIT"]),
+  code: z.string(),
+  label: z.string(),
+  amount: z.number().min(0),
+  note: z.string().optional(),
+});
+
 const hoursItemSchema = z.object({
   employeeId: z.string(),
   regularHours: z.number().min(0).default(0),
@@ -26,6 +36,7 @@ const hoursItemSchema = z.object({
   sickHours: z.number().min(0).default(0),
   bonusAmount: z.number().min(0).default(0),
   commissionAmount: z.number().min(0).default(0),
+  vacationPayout: z.number().min(0).default(0),
   pieceUnits: z.number().min(0).default(0),
   miles: z.number().min(0).default(0),
   salaryPeriodAmount: z.number().min(0).optional().nullable(),
@@ -35,7 +46,35 @@ const hoursItemSchema = z.object({
   benefitAmount: z.number().min(0).default(0),
   hourlyRate: z.number().min(0).optional().nullable(),
   pieceRate: z.number().min(0).optional().nullable(),
+  lineItems: z.array(lineItemSchema).optional(),
 });
+
+/** When lineItems are provided, derive scalar totals from them (vacationPayout stays scalar). */
+function amountsFromLineItems(lines: PayLineItem[], vacationPayout: number) {
+  let bonusAmount = 0;
+  let commissionAmount = 0;
+  let expenseReimbursement = 0;
+  let otherIncome = 0;
+
+  for (const line of lines) {
+    if (line.kind !== "INCOME") continue;
+    const amt = Number(line.amount || 0);
+    if (line.code === "BONUS") bonusAmount += amt;
+    else if (line.code === "COMMISSION") commissionAmount += amt;
+    else if (line.code === "EXPENSE") expenseReimbursement += amt;
+    else otherIncome += amt;
+  }
+
+  return {
+    bonusAmount,
+    commissionAmount,
+    expenseReimbursement,
+    otherIncome,
+    deductionAmount: sumLines(lines, "DEDUCTION"),
+    benefitAmount: sumLines(lines, "BENEFIT"),
+    vacationPayout,
+  };
+}
 
 const postSchema = z.object({
   items: z.array(hoursItemSchema).min(1),
@@ -84,6 +123,8 @@ export async function GET() {
       salaryAmount: e.salaryAmount ? Number(e.salaryAmount) : null,
       perMileRate: e.perMileRate ? Number(e.perMileRate) : null,
       pieceRate: e.pieceRate ? Number(e.pieceRate) : null,
+      commissionRate: e.commissionRate ? Number(e.commissionRate) : null,
+      basePayAmount: e.basePayAmount ? Number(e.basePayAmount) : null,
       defaultRegularHours: e.defaultRegularHours ? Number(e.defaultRegularHours) : null,
       overtimeMultiplier: e.overtimeMultiplier ? Number(e.overtimeMultiplier) : 1.5,
     })),
@@ -123,6 +164,36 @@ export async function POST(request: Request) {
 
     const rate = item.hourlyRate ?? (employee.hourlyRate ? Number(employee.hourlyRate) : 0);
     const pieceRate = item.pieceRate ?? (employee.pieceRate ? Number(employee.pieceRate) : 0);
+    const lineItems = (item.lineItems ?? []) as PayLineItem[];
+    // Wizard sends scalar earnings (bonus/commission/…) plus optional lineItems for
+    // deductions. Prefer line-derived amounts when present; otherwise keep scalars
+    // so empty lineItems[] does not wipe primary commission / bonus entry.
+    const fromLines =
+      item.lineItems !== undefined
+        ? amountsFromLineItems(lineItems, item.vacationPayout)
+        : null;
+    const amounts = {
+      bonusAmount:
+        fromLines && fromLines.bonusAmount > 0 ? fromLines.bonusAmount : item.bonusAmount,
+      commissionAmount:
+        fromLines && fromLines.commissionAmount > 0
+          ? fromLines.commissionAmount
+          : item.commissionAmount,
+      expenseReimbursement:
+        fromLines && fromLines.expenseReimbursement > 0
+          ? fromLines.expenseReimbursement
+          : item.expenseReimbursement,
+      otherIncome:
+        fromLines && fromLines.otherIncome > 0 ? fromLines.otherIncome : item.otherIncome,
+      deductionAmount:
+        fromLines && fromLines.deductionAmount > 0
+          ? fromLines.deductionAmount
+          : item.deductionAmount,
+      benefitAmount:
+        fromLines && fromLines.benefitAmount > 0 ? fromLines.benefitAmount : item.benefitAmount,
+      vacationPayout: item.vacationPayout,
+    };
+
     const grossPreview = mockGrossPreview({
       payType: employee.payType,
       hourlyRate: rate,
@@ -132,68 +203,59 @@ export async function POST(request: Request) {
       pieceUnits: item.pieceUnits,
       miles: item.miles,
       salaryPeriodAmount: item.salaryPeriodAmount,
+      basePayAmount: employee.basePayAmount ? Number(employee.basePayAmount) : null,
+      commissionRate: employee.commissionRate ? Number(employee.commissionRate) : null,
       regularHours: item.regularHours,
       overtimeHours: item.overtimeHours,
       vacationHours: item.vacationHours,
       statHolidayHours: item.statHolidayHours,
       sickHours: item.sickHours,
-      bonusAmount: item.bonusAmount,
-      commissionAmount: item.commissionAmount,
-      expenseReimbursement: item.expenseReimbursement,
-      otherIncome: item.otherIncome,
-      deductionAmount: item.deductionAmount,
-      benefitAmount: item.benefitAmount,
+      bonusAmount: amounts.bonusAmount,
+      commissionAmount: amounts.commissionAmount,
+      vacationPayout: amounts.vacationPayout,
+      expenseReimbursement: amounts.expenseReimbursement,
+      otherIncome: amounts.otherIncome,
+      deductionAmount: amounts.deductionAmount,
+      benefitAmount: amounts.benefitAmount,
       overtimeMultiplier: employee.overtimeMultiplier
         ? Number(employee.overtimeMultiplier)
         : 1.5,
     });
 
+    const itemData = {
+      payType: employee.payType,
+      hourlyRate: rate,
+      salaryAmount: employee.salaryAmount,
+      pieceRate,
+      regularHours: item.regularHours,
+      overtimeHours: item.overtimeHours,
+      vacationHours: item.vacationHours,
+      statHolidayHours: item.statHolidayHours,
+      sickHours: item.sickHours,
+      bonusAmount: amounts.bonusAmount,
+      commissionAmount: amounts.commissionAmount,
+      vacationPayout: amounts.vacationPayout,
+      pieceUnits: item.pieceUnits,
+      miles: item.miles,
+      salaryPeriodAmount: item.salaryPeriodAmount,
+      expenseReimbursement: amounts.expenseReimbursement,
+      otherIncome: amounts.otherIncome,
+      deductionAmount: amounts.deductionAmount,
+      benefitAmount: amounts.benefitAmount,
+      lineItems: item.lineItems !== undefined ? lineItems : undefined,
+      grossPreview,
+    };
+
     await prisma.payrollItem.upsert({
       where: { payRunId_employeeId: { payRunId: payRun.id, employeeId: item.employeeId } },
       update: {
-        payType: employee.payType,
-        hourlyRate: rate,
-        salaryAmount: employee.salaryAmount,
-        pieceRate,
-        regularHours: item.regularHours,
-        overtimeHours: item.overtimeHours,
-        vacationHours: item.vacationHours,
-        statHolidayHours: item.statHolidayHours,
-        sickHours: item.sickHours,
-        bonusAmount: item.bonusAmount,
-        commissionAmount: item.commissionAmount,
-        pieceUnits: item.pieceUnits,
-        miles: item.miles,
-        salaryPeriodAmount: item.salaryPeriodAmount,
-        expenseReimbursement: item.expenseReimbursement,
-        otherIncome: item.otherIncome,
-        deductionAmount: item.deductionAmount,
-        benefitAmount: item.benefitAmount,
-        grossPreview,
+        ...itemData,
         netPreview: null,
       },
       create: {
         payRunId: payRun.id,
         employeeId: item.employeeId,
-        payType: employee.payType,
-        hourlyRate: rate,
-        salaryAmount: employee.salaryAmount,
-        pieceRate,
-        regularHours: item.regularHours,
-        overtimeHours: item.overtimeHours,
-        vacationHours: item.vacationHours,
-        statHolidayHours: item.statHolidayHours,
-        sickHours: item.sickHours,
-        bonusAmount: item.bonusAmount,
-        commissionAmount: item.commissionAmount,
-        pieceUnits: item.pieceUnits,
-        miles: item.miles,
-        salaryPeriodAmount: item.salaryPeriodAmount,
-        expenseReimbursement: item.expenseReimbursement,
-        otherIncome: item.otherIncome,
-        deductionAmount: item.deductionAmount,
-        benefitAmount: item.benefitAmount,
-        grossPreview,
+        ...itemData,
       },
     });
   }

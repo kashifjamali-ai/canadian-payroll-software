@@ -4,7 +4,20 @@ import { useTranslations } from "next-intl";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { Link } from "@/i18n/navigation";
 import { apiFetch } from "@/lib/auth/fetch";
+import { auditActionLabel } from "@/lib/audit-labels";
+import {
+  DEFAULT_OVERTIME_MULTIPLIER,
+  PRIMARY_PAY_TYPES,
+  normalizeCompensationForPayType,
+  overtimeRateFromHourly,
+  usesCommissionFields,
+  usesHourlyFields,
+  usesPerMileFields,
+  usesPieceFields,
+  usesSalaryFields,
+} from "@/lib/employees/compensation-fields";
 import { PROVINCES } from "@/lib/provinces";
+import { PayType } from "@prisma/client";
 
 type EmployeeNote = {
   id: string;
@@ -29,6 +42,17 @@ type AuditLogEntry = {
   createdAt: string;
 };
 
+type FieldHistoryEntry = {
+  id: string;
+  fieldName: string;
+  fieldLabel: string;
+  oldValue: string | null;
+  newValue: string | null;
+  actorName: string | null;
+  createdAt: string;
+  summary: string;
+};
+
 type EmployeeDetail = {
   id: string;
   employeeNumber: string;
@@ -45,11 +69,18 @@ type EmployeeDetail = {
   status: string;
   positionTitle: string | null;
   employmentType: string;
+  payGroupId?: string | null;
   payType: string;
   hourlyRate: number | null;
   salaryAmount: number | null;
   commissionRate: number | null;
+  commissionDescription?: string | null;
   pieceRate: number | null;
+  pieceUnitLabel?: string | null;
+  perMileRate?: number | null;
+  defaultRegularHours?: number | null;
+  overtimeMultiplier?: number | null;
+  basePayAmount?: number | null;
   hireDate: string | null;
   terminationDate: string | null;
   emergencyContactName: string | null;
@@ -91,7 +122,7 @@ const TABS = [
   "documents",
   "notes",
   "payrollHistory",
-  "auditLog",
+  "history",
 ] as const;
 
 type Tab = (typeof TABS)[number];
@@ -118,6 +149,9 @@ export function EmployeeDetailClient({
   const [tab, setTab] = useState<Tab>("overview");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [payGroups, setPayGroups] = useState<Array<{ id: string; name: string; frequency: string }>>(
+    [],
+  );
   const [message, setMessage] = useState<string | null>(null);
   const [docTitle, setDocTitle] = useState("");
   const [docCategory, setDocCategory] = useState("GENERAL");
@@ -132,6 +166,8 @@ export function EmployeeDetailClient({
   const [payrollHistoryLoading, setPayrollHistoryLoading] = useState(false);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
   const [auditLoading, setAuditLoading] = useState(false);
+  const [fieldHistory, setFieldHistory] = useState<FieldHistoryEntry[]>([]);
+  const [fieldHistoryLoading, setFieldHistoryLoading] = useState(false);
 
   const load = useCallback(() => {
     fetch(`/api/employees/${employeeId}`)
@@ -145,6 +181,13 @@ export function EmployeeDetailClient({
   }, [load]);
 
   useEffect(() => {
+    fetch("/api/pay-groups")
+      .then((r) => (r.ok ? r.json() : { payGroups: [] }))
+      .then((data) => setPayGroups(data.payGroups || []))
+      .catch(() => setPayGroups([]));
+  }, []);
+
+  useEffect(() => {
     if (tab !== "payrollHistory") return;
     setPayrollHistoryLoading(true);
     fetch(`/api/payroll/history?employeeId=${encodeURIComponent(employeeId)}`)
@@ -154,19 +197,28 @@ export function EmployeeDetailClient({
   }, [tab, employeeId]);
 
   useEffect(() => {
-    if (tab !== "auditLog") return;
+    if (tab !== "history") return;
+    setFieldHistoryLoading(true);
     setAuditLoading(true);
-    fetch("/api/audit/recent")
-      .then((r) => r.json())
-      .then((data) => {
-        const logs = (data.logs || []).filter(
+    Promise.all([
+      fetch(`/api/employees/${employeeId}/field-history?locale=${encodeURIComponent(locale)}`).then(
+        (r) => r.json(),
+      ),
+      fetch("/api/audit/recent").then((r) => r.json()),
+    ])
+      .then(([historyData, auditData]) => {
+        setFieldHistory(historyData.changes || []);
+        const logs = (auditData.logs || []).filter(
           (log: AuditLogEntry) =>
             log.entityType === "Employee" && log.entityId === employeeId,
         );
         setAuditLogs(logs);
       })
-      .finally(() => setAuditLoading(false));
-  }, [tab, employeeId]);
+      .finally(() => {
+        setFieldHistoryLoading(false);
+        setAuditLoading(false);
+      });
+  }, [tab, employeeId, locale]);
 
   async function save(patch: Record<string, unknown>) {
     setSaving(true);
@@ -352,99 +404,103 @@ export function EmployeeDetailClient({
       {tab === "overview" && (
         <form className="card stack" onSubmit={handleProfileSubmit}>
           <h2>{t("tabs.overview")}</h2>
-          <label>
-            {t("employeeStatus")}
-            <select
-              value={employee.status}
-              onChange={(e) => updateField("status", e.target.value)}
-            >
-              {(["ONBOARDING", "ACTIVE", "INACTIVE", "TERMINATED"] as const).map((v) => (
-                <option key={v} value={v}>
-                  {tOptions(`employeeStatus.${v}`)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            {t("firstName")}
-            <input
-              value={employee.firstName}
-              onChange={(e) => updateField("firstName", e.target.value)}
-              required
-            />
-          </label>
-          <label>
-            {t("lastName")}
-            <input
-              value={employee.lastName}
-              onChange={(e) => updateField("lastName", e.target.value)}
-              required
-            />
-          </label>
-          <label>
-            {t("preferredName")}
-            <input
-              value={employee.preferredName || ""}
-              onChange={(e) => updateField("preferredName", e.target.value || null)}
-            />
-          </label>
-          <label>
-            {t("email")}
-            <input
-              type="email"
-              value={employee.email || ""}
-              onChange={(e) => updateField("email", e.target.value || null)}
-            />
-          </label>
-          <label>
-            {t("phone")}
-            <input
-              value={employee.phone || ""}
-              onChange={(e) => updateField("phone", e.target.value || null)}
-            />
-          </label>
-          <label>
-            {t("addressLine1")}
-            <input
-              value={employee.addressLine1 || ""}
-              onChange={(e) => updateField("addressLine1", e.target.value || null)}
-            />
-          </label>
-          <label>
-            {t("city")}
-            <input
-              value={employee.city || ""}
-              onChange={(e) => updateField("city", e.target.value || null)}
-            />
-          </label>
-          <label>
-            {t("province")}
-            <select
-              value={employee.provinceCode || ""}
-              onChange={(e) => updateField("provinceCode", e.target.value || null)}
-            >
-              <option value="">—</option>
-              {PROVINCES.map((p) => (
-                <option key={p.code} value={p.code}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            {t("emergencyName")}
-            <input
-              value={employee.emergencyContactName || ""}
-              onChange={(e) => updateField("emergencyContactName", e.target.value || null)}
-            />
-          </label>
-          <label>
-            {t("emergencyPhone")}
-            <input
-              value={employee.emergencyContactPhone || ""}
-              onChange={(e) => updateField("emergencyContactPhone", e.target.value || null)}
-            />
-          </label>
+          <div className="form-grid form-grid-compact">
+            <label>
+              {t("employeeStatus")}
+              <select
+                value={employee.status}
+                onChange={(e) => updateField("status", e.target.value)}
+              >
+                {(["ONBOARDING", "ACTIVE", "INACTIVE", "TERMINATED"] as const).map((v) => (
+                  <option key={v} value={v}>
+                    {tOptions(`employeeStatus.${v}`)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              {t("preferredName")}
+              <input
+                value={employee.preferredName || ""}
+                onChange={(e) => updateField("preferredName", e.target.value || null)}
+              />
+            </label>
+            <label>
+              {t("firstName")}
+              <input
+                value={employee.firstName}
+                onChange={(e) => updateField("firstName", e.target.value)}
+                required
+              />
+            </label>
+            <label>
+              {t("lastName")}
+              <input
+                value={employee.lastName}
+                onChange={(e) => updateField("lastName", e.target.value)}
+                required
+              />
+            </label>
+            <label>
+              {t("email")}
+              <input
+                type="email"
+                value={employee.email || ""}
+                onChange={(e) => updateField("email", e.target.value || null)}
+              />
+            </label>
+            <label>
+              {t("phone")}
+              <input
+                type="tel"
+                value={employee.phone || ""}
+                onChange={(e) => updateField("phone", e.target.value || null)}
+              />
+            </label>
+            <label className="form-grid-full">
+              {t("addressLine1")}
+              <input
+                value={employee.addressLine1 || ""}
+                onChange={(e) => updateField("addressLine1", e.target.value || null)}
+              />
+            </label>
+            <label>
+              {t("city")}
+              <input
+                value={employee.city || ""}
+                onChange={(e) => updateField("city", e.target.value || null)}
+              />
+            </label>
+            <label>
+              {t("province")}
+              <select
+                value={employee.provinceCode || ""}
+                onChange={(e) => updateField("provinceCode", e.target.value || null)}
+              >
+                <option value="">—</option>
+                {PROVINCES.map((p) => (
+                  <option key={p.code} value={p.code}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              {t("emergencyName")}
+              <input
+                value={employee.emergencyContactName || ""}
+                onChange={(e) => updateField("emergencyContactName", e.target.value || null)}
+              />
+            </label>
+            <label>
+              {t("emergencyPhone")}
+              <input
+                type="tel"
+                value={employee.emergencyContactPhone || ""}
+                onChange={(e) => updateField("emergencyContactPhone", e.target.value || null)}
+              />
+            </label>
+          </div>
           <button type="submit" className="button-primary" disabled={saving}>
             {t("save")}
           </button>
@@ -459,45 +515,63 @@ export function EmployeeDetailClient({
             save({
               positionTitle: employee.positionTitle,
               employmentType: employee.employmentType,
+              payGroupId: employee.payGroupId || null,
               hireDate: employee.hireDate,
               terminationDate: employee.terminationDate,
             });
           }}
         >
           <h2>{t("tabs.employment")}</h2>
-          <label>
-            {t("position")}
-            <input
-              value={employee.positionTitle || ""}
-              onChange={(e) => updateField("positionTitle", e.target.value || null)}
-            />
-          </label>
-          <label>
-            {t("employmentType")}
-            <select
-              value={employee.employmentType}
-              onChange={(e) => updateField("employmentType", e.target.value)}
-            >
-              {(["FULL_TIME", "PART_TIME", "SEASONAL", "CONTRACT"] as const).map((v) => (
-                <option key={v} value={v}>
-                  {tOptions(`employmentType.${v}`)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            {t("hireDate")}
-            <input
-              type="date"
-              value={employee.hireDate?.slice(0, 10) || ""}
-              onChange={(e) =>
-                updateField(
-                  "hireDate",
-                  e.target.value ? new Date(e.target.value).toISOString() : null,
-                )
-              }
-            />
-          </label>
+          <div className="form-grid form-grid-compact">
+            <label>
+              {t("position")}
+              <input
+                value={employee.positionTitle || ""}
+                onChange={(e) => updateField("positionTitle", e.target.value || null)}
+              />
+            </label>
+            <label>
+              {t("employmentType")}
+              <select
+                value={employee.employmentType}
+                onChange={(e) => updateField("employmentType", e.target.value)}
+              >
+                {(["FULL_TIME", "PART_TIME", "SEASONAL", "CONTRACT"] as const).map((v) => (
+                  <option key={v} value={v}>
+                    {tOptions(`employmentType.${v}`)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              {t("payGroup")}
+              <select
+                value={employee.payGroupId || ""}
+                onChange={(e) => updateField("payGroupId", e.target.value || null)}
+              >
+                <option value="">{t("payGroupNone")}</option>
+                {payGroups.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.name}
+                  </option>
+                ))}
+              </select>
+              <span className="field-hint">{t("payGroupHint")}</span>
+            </label>
+            <label>
+              {t("hireDate")}
+              <input
+                type="date"
+                value={employee.hireDate?.slice(0, 10) || ""}
+                onChange={(e) =>
+                  updateField(
+                    "hireDate",
+                    e.target.value ? new Date(e.target.value).toISOString() : null,
+                  )
+                }
+              />
+            </label>
+          </div>
           <button type="submit" className="button-primary" disabled={saving}>
             {t("save")}
           </button>
@@ -509,65 +583,196 @@ export function EmployeeDetailClient({
           className="card stack"
           onSubmit={(e) => {
             e.preventDefault();
-            save({
-              payType: employee.payType,
+            const normalized = normalizeCompensationForPayType({
+              payType: employee.payType as PayType,
               hourlyRate: employee.hourlyRate,
               salaryAmount: employee.salaryAmount,
               commissionRate: employee.commissionRate,
+              commissionDescription: employee.commissionDescription,
               pieceRate: employee.pieceRate,
+              pieceUnitLabel: employee.pieceUnitLabel,
+              perMileRate: employee.perMileRate,
+              defaultRegularHours: employee.defaultRegularHours,
+              overtimeMultiplier: employee.overtimeMultiplier,
+              basePayAmount: employee.basePayAmount,
             });
+            save(normalized);
           }}
         >
           <h2>{t("tabs.compensation")}</h2>
-          <label>
-            {t("payType")}
-            <select
-              value={employee.payType}
-              onChange={(e) => updateField("payType", e.target.value)}
-            >
-              {(["HOURLY", "SALARY", "COMMISSION", "PIECEWORK"] as const).map((v) => (
-                <option key={v} value={v}>
-                  {tOptions(`payType.${v}` as "payType.HOURLY")}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            {t("hourlyRate")}
-            <input
-              type="number"
-              min="0"
-              step="0.01"
-              value={employee.hourlyRate ?? ""}
-              onChange={(e) =>
-                updateField("hourlyRate", e.target.value ? parseFloat(e.target.value) : null)
-              }
-            />
-          </label>
-          <label>
-            {t("salaryAmount")}
-            <input
-              type="number"
-              min="0"
-              step="0.01"
-              value={employee.salaryAmount ?? ""}
-              onChange={(e) =>
-                updateField("salaryAmount", e.target.value ? parseFloat(e.target.value) : null)
-              }
-            />
-          </label>
-          <label>
-            {t("pieceRate")}
-            <input
-              type="number"
-              min="0"
-              step="0.01"
-              value={employee.pieceRate ?? ""}
-              onChange={(e) =>
-                updateField("pieceRate", e.target.value ? parseFloat(e.target.value) : null)
-              }
-            />
-          </label>
+          <div className="form-grid form-grid-compact">
+            <label>
+              {t("payType")}
+              <select
+                value={employee.payType}
+                onChange={(e) => {
+                  const nextType = e.target.value as PayType;
+                  const cleared = normalizeCompensationForPayType({
+                    payType: nextType,
+                    hourlyRate: null,
+                    salaryAmount: null,
+                    commissionRate: null,
+                    pieceRate: null,
+                    perMileRate: null,
+                    defaultRegularHours: nextType === PayType.HOURLY ? 40 : null,
+                    overtimeMultiplier:
+                      nextType === PayType.HOURLY ? DEFAULT_OVERTIME_MULTIPLIER : null,
+                  });
+                  setEmployee((prev) => (prev ? { ...prev, ...cleared } : prev));
+                }}
+              >
+                {PRIMARY_PAY_TYPES.map((v) => (
+                  <option key={v} value={v}>
+                    {tOptions(`payType.${v}` as "payType.HOURLY")}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {usesHourlyFields(employee.payType) ? (
+              <>
+                <label>
+                  {t("hourlyRate")}
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={employee.hourlyRate ?? ""}
+                    onChange={(e) => {
+                      const hourlyRate = e.target.value ? parseFloat(e.target.value) : null;
+                      const overtimeMultiplier =
+                        employee.overtimeMultiplier ?? DEFAULT_OVERTIME_MULTIPLIER;
+                      setEmployee((prev) =>
+                        prev
+                          ? {
+                              ...prev,
+                              hourlyRate,
+                              overtimeMultiplier,
+                            }
+                          : prev,
+                      );
+                    }}
+                  />
+                </label>
+                <label>
+                  {t("overtimeRate")}
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={
+                      overtimeRateFromHourly(
+                        employee.hourlyRate,
+                        employee.overtimeMultiplier ?? DEFAULT_OVERTIME_MULTIPLIER,
+                      ) ?? ""
+                    }
+                    onChange={(e) => {
+                      const ot = e.target.value ? parseFloat(e.target.value) : null;
+                      const hourly = employee.hourlyRate;
+                      if (ot != null && hourly != null && hourly > 0) {
+                        updateField(
+                          "overtimeMultiplier",
+                          Math.round((ot / hourly) * 1000) / 1000,
+                        );
+                      }
+                    }}
+                  />
+                  <span className="field-hint">{t("overtimeRateHint")}</span>
+                </label>
+                <label>
+                  {t("defaultRegularHours")}
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.25"
+                    value={employee.defaultRegularHours ?? ""}
+                    onChange={(e) =>
+                      updateField(
+                        "defaultRegularHours",
+                        e.target.value ? parseFloat(e.target.value) : null,
+                      )
+                    }
+                  />
+                </label>
+              </>
+            ) : null}
+            {usesSalaryFields(employee.payType) ? (
+              <label>
+                {t("salaryAmount")}
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={employee.salaryAmount ?? ""}
+                  onChange={(e) =>
+                    updateField("salaryAmount", e.target.value ? parseFloat(e.target.value) : null)
+                  }
+                />
+              </label>
+            ) : null}
+            {usesCommissionFields(employee.payType) ? (
+              <>
+                <label>
+                  {t("commissionRate")}
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={employee.commissionRate ?? ""}
+                    onChange={(e) =>
+                      updateField(
+                        "commissionRate",
+                        e.target.value ? parseFloat(e.target.value) : null,
+                      )
+                    }
+                  />
+                  <span className="field-hint">{t("commissionRateHint")}</span>
+                </label>
+                <label>
+                  {t("basePayAmount")}
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={employee.basePayAmount ?? ""}
+                    onChange={(e) =>
+                      updateField(
+                        "basePayAmount",
+                        e.target.value ? parseFloat(e.target.value) : null,
+                      )
+                    }
+                  />
+                </label>
+              </>
+            ) : null}
+            {usesPerMileFields(employee.payType) ? (
+              <label>
+                {t("perMileRate")}
+                <input
+                  type="number"
+                  min="0"
+                  step="0.0001"
+                  value={employee.perMileRate ?? ""}
+                  onChange={(e) =>
+                    updateField("perMileRate", e.target.value ? parseFloat(e.target.value) : null)
+                  }
+                />
+              </label>
+            ) : null}
+            {usesPieceFields(employee.payType) ? (
+              <label>
+                {t("pieceRate")}
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={employee.pieceRate ?? ""}
+                  onChange={(e) =>
+                    updateField("pieceRate", e.target.value ? parseFloat(e.target.value) : null)
+                  }
+                />
+              </label>
+            ) : null}
+          </div>
           <button type="submit" className="button-primary" disabled={saving}>
             {t("save")}
           </button>
@@ -609,98 +814,100 @@ export function EmployeeDetailClient({
           ) : (
             <p className="muted">{t("noSin")}</p>
           )}
-          <label>
-            {t("federalTd1")}
-            <input
-              type="number"
-              min="0"
-              value={employee.taxProfile?.federalTD1ClaimCents ?? ""}
-              onChange={(e) =>
-                setEmployee((prev) =>
-                  prev
-                    ? {
-                        ...prev,
-                        taxProfile: {
-                          ...prev.taxProfile!,
-                          federalTD1ClaimCents: e.target.value
-                            ? parseInt(e.target.value, 10)
-                            : null,
-                        },
-                      }
-                    : prev,
-                )
-              }
-            />
-          </label>
-          <label>
-            {t("provincialTd1")}
-            <input
-              type="number"
-              min="0"
-              value={employee.taxProfile?.provincialTD1ClaimCents ?? ""}
-              onChange={(e) =>
-                setEmployee((prev) =>
-                  prev
-                    ? {
-                        ...prev,
-                        taxProfile: {
-                          ...prev.taxProfile!,
-                          provincialTD1ClaimCents: e.target.value
-                            ? parseInt(e.target.value, 10)
-                            : null,
-                        },
-                      }
-                    : prev,
-                )
-              }
-            />
-          </label>
-          <label>
-            {t("taxProvince")}
-            <select
-              value={employee.taxProfile?.taxProvinceCode || ""}
-              onChange={(e) =>
-                setEmployee((prev) =>
-                  prev
-                    ? {
-                        ...prev,
-                        taxProfile: {
-                          ...prev.taxProfile!,
-                          taxProvinceCode: e.target.value || null,
-                        },
-                      }
-                    : prev,
-                )
-              }
-            >
-              <option value="">—</option>
-              {PROVINCES.map((p) => (
-                <option key={p.code} value={p.code}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            {t("taxYear")}
-            <input
-              type="number"
-              value={employee.taxProfile?.taxYear ?? new Date().getFullYear()}
-              onChange={(e) =>
-                setEmployee((prev) =>
-                  prev
-                    ? {
-                        ...prev,
-                        taxProfile: {
-                          ...prev.taxProfile!,
-                          taxYear: parseInt(e.target.value, 10),
-                        },
-                      }
-                    : prev,
-                )
-              }
-            />
-          </label>
+          <div className="form-grid form-grid-compact">
+            <label>
+              {t("federalTd1")}
+              <input
+                type="number"
+                min="0"
+                value={employee.taxProfile?.federalTD1ClaimCents ?? ""}
+                onChange={(e) =>
+                  setEmployee((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          taxProfile: {
+                            ...prev.taxProfile!,
+                            federalTD1ClaimCents: e.target.value
+                              ? parseInt(e.target.value, 10)
+                              : null,
+                          },
+                        }
+                      : prev,
+                  )
+                }
+              />
+            </label>
+            <label>
+              {t("provincialTd1")}
+              <input
+                type="number"
+                min="0"
+                value={employee.taxProfile?.provincialTD1ClaimCents ?? ""}
+                onChange={(e) =>
+                  setEmployee((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          taxProfile: {
+                            ...prev.taxProfile!,
+                            provincialTD1ClaimCents: e.target.value
+                              ? parseInt(e.target.value, 10)
+                              : null,
+                          },
+                        }
+                      : prev,
+                  )
+                }
+              />
+            </label>
+            <label>
+              {t("taxProvince")}
+              <select
+                value={employee.taxProfile?.taxProvinceCode || ""}
+                onChange={(e) =>
+                  setEmployee((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          taxProfile: {
+                            ...prev.taxProfile!,
+                            taxProvinceCode: e.target.value || null,
+                          },
+                        }
+                      : prev,
+                  )
+                }
+              >
+                <option value="">—</option>
+                {PROVINCES.map((p) => (
+                  <option key={p.code} value={p.code}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              {t("taxYear")}
+              <input
+                type="number"
+                value={employee.taxProfile?.taxYear ?? new Date().getFullYear()}
+                onChange={(e) =>
+                  setEmployee((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          taxProfile: {
+                            ...prev.taxProfile!,
+                            taxYear: parseInt(e.target.value, 10),
+                          },
+                        }
+                      : prev,
+                  )
+                }
+              />
+            </label>
+          </div>
           <button type="submit" className="button-primary" disabled={saving}>
             {t("save")}
           </button>
@@ -740,52 +947,54 @@ export function EmployeeDetailClient({
           ) : (
             <p className="badge warn">{t("noBanking")}</p>
           )}
-          <label>
-            {t("institutionNumber")}
-            <input
-              value={employee.banking?.institutionNumber || ""}
-              onChange={(e) =>
-                setEmployee((prev) =>
-                  prev
-                    ? {
-                        ...prev,
-                        banking: {
-                          ...prev.banking!,
-                          institutionNumber: e.target.value || null,
-                        },
-                      }
-                    : prev,
-                )
-              }
-            />
-          </label>
-          <label>
-            {t("transitNumber")}
-            <input
-              value={employee.banking?.transitNumber || ""}
-              onChange={(e) =>
-                setEmployee((prev) =>
-                  prev
-                    ? {
-                        ...prev,
-                        banking: {
-                          ...prev.banking!,
-                          transitNumber: e.target.value || null,
-                        },
-                      }
-                    : prev,
-                )
-              }
-            />
-          </label>
-          <label>
-            {t("accountNumber")}
-            <input
-              value={accountNumber}
-              onChange={(e) => setAccountNumber(e.target.value)}
-              placeholder={t("accountNumberPlaceholder")}
-            />
-          </label>
+          <div className="form-grid form-grid-compact">
+            <label>
+              {t("institutionNumber")}
+              <input
+                value={employee.banking?.institutionNumber || ""}
+                onChange={(e) =>
+                  setEmployee((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          banking: {
+                            ...prev.banking!,
+                            institutionNumber: e.target.value || null,
+                          },
+                        }
+                      : prev,
+                  )
+                }
+              />
+            </label>
+            <label>
+              {t("transitNumber")}
+              <input
+                value={employee.banking?.transitNumber || ""}
+                onChange={(e) =>
+                  setEmployee((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          banking: {
+                            ...prev.banking!,
+                            transitNumber: e.target.value || null,
+                          },
+                        }
+                      : prev,
+                  )
+                }
+              />
+            </label>
+            <label className="form-grid-full">
+              {t("accountNumber")}
+              <input
+                value={accountNumber}
+                onChange={(e) => setAccountNumber(e.target.value)}
+                placeholder={t("accountNumberPlaceholder")}
+              />
+            </label>
+          </div>
           <button type="submit" className="button-primary" disabled={saving}>
             {t("save")}
           </button>
@@ -804,29 +1013,31 @@ export function EmployeeDetailClient({
           }}
         >
           <h2>{t("tabs.vacation")}</h2>
-          <label>
-            {t("vacationPercent")}
-            <input
-              type="number"
-              min="0"
-              max="100"
-              step="0.001"
-              value={employee.vacationPercent ?? ""}
-              onChange={(e) =>
-                updateField(
-                  "vacationPercent",
-                  e.target.value ? parseFloat(e.target.value) : null,
-                )
-              }
-            />
-          </label>
-          <label>
-            {t("vacationPayMethod")}
-            <input
-              value={employee.vacationPayMethod || ""}
-              onChange={(e) => updateField("vacationPayMethod", e.target.value || null)}
-            />
-          </label>
+          <div className="form-grid form-grid-compact">
+            <label>
+              {t("vacationPercent")}
+              <input
+                type="number"
+                min="0"
+                max="100"
+                step="0.001"
+                value={employee.vacationPercent ?? ""}
+                onChange={(e) =>
+                  updateField(
+                    "vacationPercent",
+                    e.target.value ? parseFloat(e.target.value) : null,
+                  )
+                }
+              />
+            </label>
+            <label>
+              {t("vacationPayMethod")}
+              <input
+                value={employee.vacationPayMethod || ""}
+                onChange={(e) => updateField("vacationPayMethod", e.target.value || null)}
+              />
+            </label>
+          </div>
           <button type="submit" className="button-primary" disabled={saving}>
             {t("save")}
           </button>
@@ -931,24 +1142,40 @@ export function EmployeeDetailClient({
         </section>
       )}
 
-      {tab === "auditLog" && (
+      {tab === "history" && (
         <section className="card stack">
-          <h2>{t("tabs.auditLog")}</h2>
-          {auditLoading ? (
+          <h2>{t("tabs.history")}</h2>
+          <p className="muted">{t("historyHelp")}</p>
+          {fieldHistoryLoading || auditLoading ? (
             <p className="muted">{t("loading")}</p>
-          ) : auditLogs.length === 0 ? (
-            <p className="muted">{t("noAudit")}</p>
+          ) : fieldHistory.length === 0 && auditLogs.length === 0 ? (
+            <p className="muted">{t("noFieldHistory")}</p>
           ) : (
             <ul className="timeline">
-              {auditLogs.map((log) => (
-                <li key={log.id} className="timeline-item">
-                  <span className="timeline-dot" aria-hidden />
-                  <div>
-                    <strong>{log.action}</strong>
-                    <p className="timeline-meta muted">{formatDate(log.createdAt, locale)}</p>
-                  </div>
-                </li>
-              ))}
+              {[
+                ...fieldHistory.map((change) => ({
+                  id: `field-${change.id}`,
+                  at: change.createdAt,
+                  title: change.summary,
+                  meta: `${change.fieldLabel}${change.actorName ? ` · ${change.actorName}` : ""} · ${formatDate(change.createdAt, locale)}`,
+                })),
+                ...auditLogs.map((log) => ({
+                  id: `audit-${log.id}`,
+                  at: log.createdAt,
+                  title: auditActionLabel(log.action),
+                  meta: formatDate(log.createdAt, locale),
+                })),
+              ]
+                .sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime())
+                .map((entry) => (
+                  <li key={entry.id} className="timeline-item">
+                    <span className="timeline-dot" aria-hidden />
+                    <div>
+                      <strong>{entry.title}</strong>
+                      <p className="timeline-meta muted">{entry.meta}</p>
+                    </div>
+                  </li>
+                ))}
             </ul>
           )}
         </section>

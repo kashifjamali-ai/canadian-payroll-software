@@ -1,10 +1,9 @@
-import { PayrollReviewClient } from "./payroll-review-client";
+import { redirect } from "next/navigation";
 
-export default async function PayrollReviewPage({
-  params,
-}: {
-  params: Promise<{ locale: string }>;
-}) {
+type PageProps = { params: Promise<{ locale: string }> };
+
+/** Legacy review route → guided payroll wizard (step 4). */
+export default async function PayrollReviewPage({ params }: PageProps) {
   const { locale } = await params;
-  return <PayrollReviewClient locale={locale} />;
+  redirect(`/${locale}/payroll?step=4`);
 }

@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { requireCsrf } from "@/lib/api-guard";
 import { jsonError, jsonOk } from "@/lib/api";
@@ -13,6 +14,7 @@ import {
   isPaymentMethod,
   isPayrollFrequency,
   isRemittanceFrequency,
+  isRemitterType,
 } from "@/lib/payroll-options";
 import { prisma } from "@/lib/prisma";
 
@@ -24,6 +26,15 @@ const payrollFoundationSchema = z
     defaultVacationTreatment: z.string().trim().max(80).optional().nullable(),
     defaultHolidayJurisdiction: z.string().trim().max(80).optional().nullable(),
     overtimePolicyPlaceholder: z.string().trim().max(200).optional().nullable(),
+    cppEnabled: z.boolean().optional(),
+    cpp2Enabled: z.boolean().optional(),
+    cppAgeExemption: z.boolean().optional(),
+    eiEnabled: z.boolean().optional(),
+    eiRateCategory: z.string().trim().max(40).optional().nullable(),
+    eiOwnerFamilyExemption: z.boolean().optional(),
+    remitterType: z.string().trim().max(40).optional().nullable(),
+    autoRunEnabled: z.boolean().optional(),
+    autoRunDaysBefore: z.number().int().min(1).max(14).optional().nullable(),
   })
   .superRefine((data, ctx) => {
     if (data.payrollFrequency && !isPayrollFrequency(data.payrollFrequency)) {
@@ -35,7 +46,33 @@ const payrollFoundationSchema = z
     if (data.remittanceFrequency && !isRemittanceFrequency(data.remittanceFrequency)) {
       ctx.addIssue({ code: "custom", message: "Invalid remittance frequency.", path: ["remittanceFrequency"] });
     }
+    if (data.remitterType && !isRemitterType(data.remitterType)) {
+      ctx.addIssue({ code: "custom", message: "Invalid remitter type.", path: ["remitterType"] });
+    }
+    if (
+      data.eiRateCategory &&
+      data.eiRateCategory !== "STANDARD" &&
+      data.eiRateCategory !== "REDUCED"
+    ) {
+      ctx.addIssue({ code: "custom", message: "Invalid EI rate category.", path: ["eiRateCategory"] });
+    }
   });
+
+const payCodeDefSchema = z.object({
+  code: z.string().trim().min(1).max(40),
+  label: z.string().trim().min(1).max(120),
+  kind: z.enum(["INCOME", "DEDUCTION", "BENEFIT"]),
+  system: z.boolean().optional(),
+  archived: z.boolean().optional(),
+  cppApplicable: z.boolean().optional(),
+  eiApplicable: z.boolean().optional(),
+});
+
+const payCodeCatalogSchema = z.object({
+  income: z.array(payCodeDefSchema).max(100),
+  deduction: z.array(payCodeDefSchema).max(100),
+  benefit: z.array(payCodeDefSchema).max(100),
+});
 
 const patchSchema = z.object({
   legalName: z.string().trim().min(2).max(200).optional(),
@@ -58,6 +95,7 @@ const patchSchema = z.object({
   payrollContactEmail: z.string().trim().email().max(200).optional().nullable(),
   payrollContactPhone: z.string().trim().max(40).optional().nullable(),
   payrollFoundation: payrollFoundationSchema.optional(),
+  payCodeCatalog: payCodeCatalogSchema.optional().nullable(),
   logoPath: z.string().trim().max(500_000).optional().nullable(),
   brandColor: z.string().trim().max(20).optional().nullable(),
   emailSignature: z.string().trim().max(2000).optional().nullable(),
@@ -110,6 +148,7 @@ export async function GET() {
       brandColor: company.brandColor,
       emailSignature: company.emailSignature,
       pdfBrandingEnabled: company.pdfBrandingEnabled,
+      payCodeCatalog: (company as { payCodeCatalog?: unknown }).payCodeCatalog ?? null,
     },
   });
 }
@@ -133,7 +172,7 @@ export async function PATCH(request: Request) {
     return jsonError("Invalid company settings.");
   }
 
-  const { payrollFoundation, ...companyFields } = parsed.data;
+  const { payrollFoundation, payCodeCatalog, ...companyFields } = parsed.data;
 
   const craCheck = validateCompanyCraFields({
     businessNumber: companyFields.businessNumber,
@@ -151,27 +190,54 @@ export async function PATCH(request: Request) {
       businessNumber: craCheck.normalized.businessNumber ?? companyFields.businessNumber,
       craPayrollAccount: craCheck.normalized.craPayrollAccount ?? companyFields.craPayrollAccount,
       gstHstNumber: craCheck.normalized.gstHstNumber ?? companyFields.gstHstNumber,
+      ...(payCodeCatalog === null
+        ? { payCodeCatalog: Prisma.DbNull }
+        : payCodeCatalog !== undefined
+          ? { payCodeCatalog }
+          : {}),
     },
   });
 
   if (payrollFoundation) {
+    const foundationData = {
+      ...payrollFoundation,
+      autoRunDaysBefore:
+        payrollFoundation.autoRunDaysBefore === null
+          ? undefined
+          : payrollFoundation.autoRunDaysBefore,
+    };
     await prisma.companyPayrollFoundation.upsert({
       where: { companyId: company.id },
-      update: payrollFoundation,
-      create: { companyId: company.id, ...payrollFoundation },
+      update: foundationData,
+      create: { companyId: company.id, ...foundationData },
     });
   }
 
+  const meta = requestMeta(request);
   await recordActivity({
-    summary: "Company settings updated",
-    action: "company.updated",
+    summary: payCodeCatalog
+      ? "Item library updated (incl. CPP/EI applicability)"
+      : "Company settings updated",
+    action: payCodeCatalog ? "pay_item.catalog_updated" : "company.updated",
     actorUserId: ctx!.user.id,
     organizationId: company.organizationId,
     companyId: company.id,
     entityType: "Company",
     entityId: company.id,
-    ...requestMeta(request),
+    ...meta,
   });
+  if (payCodeCatalog) {
+    await recordActivity({
+      summary: "CPP/EI item applicability saved",
+      action: "pay_item.cpp_ei_updated",
+      actorUserId: ctx!.user.id,
+      organizationId: company.organizationId,
+      companyId: company.id,
+      entityType: "PayCodeCatalog",
+      entityId: company.id,
+      ...meta,
+    });
+  }
 
   return jsonOk({ ok: true });
 }

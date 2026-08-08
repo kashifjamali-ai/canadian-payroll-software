@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { requireCsrf } from "@/lib/api-guard";
 import { jsonError, jsonOk } from "@/lib/api";
 import { getApiTenant } from "@/lib/api-tenant";
@@ -9,6 +10,12 @@ import {
   validatePayRunInternal,
 } from "@/lib/payroll/workflow";
 
+const bodySchema = z
+  .object({
+    employeeIds: z.array(z.string()).optional(),
+  })
+  .optional();
+
 /** Internal validation on save/review — not a customer workflow step. */
 export async function POST(request: Request) {
   const csrfError = await requireCsrf(request);
@@ -18,9 +25,13 @@ export async function POST(request: Request) {
   if (error) return error;
   if (!ctx!.activeCompany) return jsonError("No active company.", 404);
 
+  const raw = await request.json().catch(() => ({}));
+  const parsed = bodySchema.safeParse(raw);
+  const employeeIds = parsed.success ? parsed.data?.employeeIds : undefined;
+
   const companyId = ctx!.activeCompany.id;
   const { payRun } = await getOrCreateCurrentPayRun(companyId);
-  const result = await validatePayRunInternal(payRun.id, companyId);
+  const result = await validatePayRunInternal(payRun.id, companyId, { employeeIds });
 
   if (!result.payRun) return jsonError("Pay run not found.", 404);
 
@@ -35,11 +46,14 @@ export async function POST(request: Request) {
       warnings: result.warnings,
       payRunId: payRun.id,
       status: payRun.status,
+      scoped: Boolean(employeeIds?.length),
     });
   }
 
   await recordActivity({
-    summary: `Payroll validated for ${payRun.payPeriod.label}`,
+    summary: employeeIds?.length
+      ? `Payroll validated for ${employeeIds.length} selected employee(s)`
+      : `Payroll validated for ${payRun.payPeriod.label}`,
     action: "payroll.validated",
     actorUserId: ctx!.user.id,
     organizationId: ctx!.organization?.id,
@@ -55,5 +69,6 @@ export async function POST(request: Request) {
     warnings: result.warnings,
     payRunId: payRun.id,
     status: payRun.status,
+    scoped: Boolean(employeeIds?.length),
   });
 }
