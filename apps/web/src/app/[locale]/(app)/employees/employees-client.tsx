@@ -1,7 +1,16 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
+import { createPortal } from "react-dom";
 import { Link } from "@/i18n/navigation";
 import { EmptyState } from "@/components/ui/empty-state";
 import { apiFetch } from "@/lib/auth/fetch";
@@ -52,31 +61,145 @@ function EmployeeRowActions({
 }) {
   const t = useTranslations("employees");
   const [open, setOpen] = useState(false);
+  const [menuStyle, setMenuStyle] = useState<CSSProperties | null>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+
+  const placeMenu = useCallback(() => {
+    const button = buttonRef.current;
+    if (!button) return;
+    const rect = button.getBoundingClientRect();
+    const menuWidth = menuRef.current?.offsetWidth || 192;
+    const menuHeight = menuRef.current?.offsetHeight || 160;
+    const gap = 6;
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const openUp = spaceBelow < menuHeight + gap + 8 && rect.top > spaceBelow;
+    const top = openUp
+      ? Math.max(8, rect.top - menuHeight - gap)
+      : Math.min(window.innerHeight - menuHeight - 8, rect.bottom + gap);
+    const left = Math.min(
+      Math.max(8, rect.right - menuWidth),
+      window.innerWidth - menuWidth - 8,
+    );
+    setMenuStyle({
+      position: "fixed",
+      top,
+      left,
+      right: "auto",
+      zIndex: 300,
+    });
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!open) {
+      setMenuStyle(null);
+      return;
+    }
+    placeMenu();
+  }, [open, placeMenu]);
 
   useEffect(() => {
     if (!open) return;
     function onDocClick(e: MouseEvent) {
-      if (!menuRef.current?.contains(e.target as Node)) setOpen(false);
+      const target = e.target as Node;
+      if (wrapRef.current?.contains(target) || menuRef.current?.contains(target)) return;
+      setOpen(false);
     }
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") setOpen(false);
     }
+    function onReposition() {
+      placeMenu();
+    }
     document.addEventListener("mousedown", onDocClick);
     document.addEventListener("keydown", onKey);
+    window.addEventListener("resize", onReposition);
+    window.addEventListener("scroll", onReposition, true);
     return () => {
       document.removeEventListener("mousedown", onDocClick);
       document.removeEventListener("keydown", onKey);
+      window.removeEventListener("resize", onReposition);
+      window.removeEventListener("scroll", onReposition, true);
     };
-  }, [open]);
+  }, [open, placeMenu]);
+
+  const menu = open ? (
+    <div
+      ref={menuRef}
+      className="actions-menu actions-menu-portal card"
+      role="menu"
+      style={menuStyle ?? { position: "fixed", top: -9999, left: -9999, zIndex: 300 }}
+    >
+      {emp.isDraft ? (
+        <Link
+          href={`/employees/new?id=${emp.id}`}
+          className="actions-menu-item"
+          role="menuitem"
+          onClick={() => setOpen(false)}
+        >
+          {t("resumeDraft")}
+        </Link>
+      ) : (
+        <Link
+          href={`/employees/${emp.id}?edit=1`}
+          className="actions-menu-item"
+          role="menuitem"
+          onClick={() => setOpen(false)}
+        >
+          {t("edit")}
+        </Link>
+      )}
+      {emp.status !== "ACTIVE" && !emp.isDraft ? (
+        <button
+          type="button"
+          className="actions-menu-item"
+          role="menuitem"
+          onClick={() => {
+            setOpen(false);
+            onStatus(emp.id, "activate");
+          }}
+        >
+          {t("activate")}
+        </button>
+      ) : null}
+      {emp.status === "ACTIVE" ? (
+        <button
+          type="button"
+          className="actions-menu-item"
+          role="menuitem"
+          onClick={() => {
+            setOpen(false);
+            onStatus(emp.id, "deactivate");
+          }}
+        >
+          {t("deactivate")}
+        </button>
+      ) : null}
+      {emp.status !== "TERMINATED" && !emp.isDraft ? (
+        <button
+          type="button"
+          className="actions-menu-item"
+          role="menuitem"
+          onClick={() => {
+            setOpen(false);
+            onStatus(emp.id, "terminate");
+          }}
+        >
+          {t("terminate")}
+        </button>
+      ) : null}
+    </div>
+  ) : null;
 
   return (
     <td className="table-actions">
       <Link href={`/employees/${emp.id}`} className="button-link">
         {t("view")}
       </Link>
-      <div className="actions-menu-wrap" ref={menuRef}>
+      <div className="actions-menu-wrap" ref={wrapRef}>
         <button
+          ref={buttonRef}
           type="button"
           className="button-secondary button-compact"
           aria-haspopup="menu"
@@ -85,68 +208,9 @@ function EmployeeRowActions({
         >
           {t("actionsMenu")}
         </button>
-        {open ? (
-          <div className="actions-menu card" role="menu">
-            {emp.isDraft ? (
-              <Link
-                href={`/employees/new?id=${emp.id}`}
-                className="actions-menu-item"
-                role="menuitem"
-                onClick={() => setOpen(false)}
-              >
-                {t("resumeDraft")}
-              </Link>
-            ) : (
-              <Link
-                href={`/employees/${emp.id}?edit=1`}
-                className="actions-menu-item"
-                role="menuitem"
-                onClick={() => setOpen(false)}
-              >
-                {t("edit")}
-              </Link>
-            )}
-            {emp.status !== "ACTIVE" && !emp.isDraft ? (
-              <button
-                type="button"
-                className="actions-menu-item"
-                role="menuitem"
-                onClick={() => {
-                  setOpen(false);
-                  onStatus(emp.id, "activate");
-                }}
-              >
-                {t("activate")}
-              </button>
-            ) : null}
-            {emp.status === "ACTIVE" ? (
-              <button
-                type="button"
-                className="actions-menu-item"
-                role="menuitem"
-                onClick={() => {
-                  setOpen(false);
-                  onStatus(emp.id, "deactivate");
-                }}
-              >
-                {t("deactivate")}
-              </button>
-            ) : null}
-            {emp.status !== "TERMINATED" && !emp.isDraft ? (
-              <button
-                type="button"
-                className="actions-menu-item"
-                role="menuitem"
-                onClick={() => {
-                  setOpen(false);
-                  onStatus(emp.id, "terminate");
-                }}
-              >
-                {t("terminate")}
-              </button>
-            ) : null}
-          </div>
-        ) : null}
+        {typeof document !== "undefined" && menu
+          ? createPortal(menu, document.body)
+          : null}
       </div>
     </td>
   );
@@ -213,7 +277,7 @@ export function EmployeesClient({ locale }: { locale: string }) {
   }
 
   return (
-    <section className="stack">
+    <section className="employees-page stack">
       <PageHeader
         title={t("title")}
         actions={
@@ -261,10 +325,10 @@ export function EmployeesClient({ locale }: { locale: string }) {
         </select>
       </div>
 
-      <p className="muted">{t("resultCount", { count: filteredCount })}</p>
+      <p className="muted result-count">{t("resultCount", { count: filteredCount })}</p>
 
       <div className="table-wrap card">
-        <table className="data-table">
+        <table className="data-table data-table-compact">
           <thead>
             <tr>
               <th className="col-optional">{t("colNumber")}</th>
