@@ -1946,6 +1946,18 @@ a.dashboard-widget:hover {
   transition: width 0.2s ease;
 }
 
+.wizard-path-toggle {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.wizard-path-toggle .button-secondary[data-active="true"] {
+  border-color: var(--brand);
+  color: var(--brand-strong);
+  background: #eef7f2;
+}
+
 .report-index-list {
   list-style: none;
   margin: 0;

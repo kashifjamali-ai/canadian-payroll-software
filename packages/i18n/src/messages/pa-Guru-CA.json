@@ -577,7 +577,7 @@
       "items": "Income & deductions"
     },
     "sinPlaceholder": "123 456 789 or TEMP",
-    "subtitle": "A short guided setup — only the fields you need now.",
+    "subtitle": "Quick Add gets someone payroll-ready; complete the full profile when you have time.",
     "stepOf": "Step {current} of {total}",
     "provincialTd1": "Provincial TD1 claim (cents)",
     "payGroup": "Pay group",
@@ -589,7 +589,14 @@
     "overtimeRateHint": "ਮੂਲ ਰੂਪ ਵਿੱਚ ਘੰਟਾ ਰੇਟ × 1.5。 ਸੂਬਾਈ ਜਾਂ CBA ਨਿਯਮਾਂ ਲਈ ਸੋਧਯੋਗ。",
     "commissionRate": "ਕਮਿਸ਼ਨ ਰੇਟ",
     "basePayAmount": "ਮੂਲ ਤਨਖਾਹ ਰਕਮ",
-    "pieceRate": "ਪੀਸ ਰੇਟ"
+    "pieceRate": "ਪੀਸ ਰੇਟ",
+    "stepNamed": "Step {current} of {total}: {name}",
+    "pathLabel": "Add employee path",
+    "pathQuick": "Quick Add",
+    "pathComplete": "Complete profile",
+    "pathQuickHelp": "Name, SIN, pay type & rate, and banking — enough to run payroll. Finish the rest later.",
+    "pathCompleteHelp": "All profile steps now. You can still save a draft and resume anytime.",
+    "defaultPosition": "Team member"
   },
   "employeeDetail": {
     "loading": "ਕਰਮਚਾਰੀ ਲੋਡ ਹੋ ਰਿਹਾ ਹੈ…",

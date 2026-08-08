@@ -29,7 +29,7 @@ import { PROVINCES } from "@/lib/provinces";
 import { PageHeader } from "@/components/shell/page-header";
 import { PayType } from "@prisma/client";
 
-const STEPS = [
+const ALL_STEPS = [
   "personal",
   "employment",
   "compensation",
@@ -41,7 +41,11 @@ const STEPS = [
   "review",
 ] as const;
 
-type Step = (typeof STEPS)[number];
+/** Payroll-ready fast path — remaining profile fields later via employee detail / resume. */
+const QUICK_STEPS = ["personal", "compensation", "banking", "review"] as const;
+
+type Step = (typeof ALL_STEPS)[number];
+type WizardPath = "quick" | "complete";
 
 type EmployeeDraft = Record<string, unknown> & {
   id: string;
@@ -63,6 +67,11 @@ export function EmployeeWizardClient({ resumeId }: { resumeId?: string }) {
   const router = useRouter();
   const searchParams = useSearchParams();
 
+  const initialPath =
+    searchParams.get("path") === "complete" || searchParams.get("mode") === "complete"
+      ? "complete"
+      : "quick";
+  const [path, setPath] = useState<WizardPath>(initialPath);
   const [stepIdx, setStepIdx] = useState(0);
   const [employeeId, setEmployeeId] = useState<string | null>(resumeId ?? null);
   const [employee, setEmployee] = useState<EmployeeDraft | null>(null);
@@ -78,7 +87,11 @@ export function EmployeeWizardClient({ resumeId }: { resumeId?: string }) {
   >([]);
   const initStarted = useRef(false);
 
-  const currentStep = STEPS[stepIdx];
+  const steps = useMemo(
+    () => (path === "quick" ? ([...QUICK_STEPS] as Step[]) : ([...ALL_STEPS] as Step[])),
+    [path],
+  );
+  const currentStep = steps[stepIdx] ?? "personal";
   const sinValue = String(form.sin ?? "");
   const sinSoftInvalid = Boolean(sinValue.trim()) && !canStoreSin(sinValue);
   const sinNeedsVerify = sinValue.trim()
@@ -88,33 +101,47 @@ export function EmployeeWizardClient({ resumeId }: { resumeId?: string }) {
   const missingItems = useMemo(() => {
     const items: MissingItem[] = [];
     if (!String(form.hireDate ?? "").trim()) {
-      items.push({ key: "hireDate", step: "employment" });
+      items.push({
+        key: "hireDate",
+        step: path === "quick" ? "personal" : "employment",
+      });
     }
-    if (!String(form.taxProvinceCode ?? form.provinceCode ?? "").trim()) {
-      items.push({ key: "tax", step: "tax" });
-    }
-    if (
-      form.vacationPercent === undefined ||
-      form.vacationPercent === null ||
-      String(form.vacationPercent).trim() === ""
-    ) {
-      items.push({ key: "vacation", step: "vacation" });
-    }
-    const hasDocs =
-      Boolean(String(form.documentTitle ?? "").trim()) ||
-      (Array.isArray(employee?.documents) && employee.documents.length > 0);
-    if (!hasDocs) {
-      items.push({ key: "documents", step: "documents" });
+    if (path === "complete") {
+      if (!String(form.taxProvinceCode ?? form.provinceCode ?? "").trim()) {
+        items.push({ key: "tax", step: "tax" });
+      }
+      if (
+        form.vacationPercent === undefined ||
+        form.vacationPercent === null ||
+        String(form.vacationPercent).trim() === ""
+      ) {
+        items.push({ key: "vacation", step: "vacation" });
+      }
+      const hasDocs =
+        Boolean(String(form.documentTitle ?? "").trim()) ||
+        (Array.isArray(employee?.documents) && employee.documents.length > 0);
+      if (!hasDocs) {
+        items.push({ key: "documents", step: "documents" });
+      }
     }
     if (sinNeedsVerify || sinSoftInvalid) {
       items.push({ key: "sin", step: "personal", warning: true });
     }
     return items;
-  }, [form, employee, sinNeedsVerify, sinSoftInvalid]);
+  }, [form, employee, sinNeedsVerify, sinSoftInvalid, path]);
 
   function goToStep(step: Step) {
-    const idx = STEPS.indexOf(step);
+    const idx = steps.indexOf(step);
     if (idx >= 0) setStepIdx(idx);
+  }
+
+  function switchPath(next: WizardPath) {
+    if (next === path) return;
+    setPath(next);
+    setStepIdx(0);
+    const url = new URL(window.location.href);
+    url.searchParams.set("path", next);
+    window.history.replaceState({}, "", url.toString());
   }
 
   const loadEmployee = useCallback(async (id: string) => {
@@ -124,7 +151,14 @@ export function EmployeeWizardClient({ resumeId }: { resumeId?: string }) {
       setEmployee(data.employee);
       setForm((prev) => ({ ...prev, ...flattenEmployee(data.employee) }));
       if (data.employee.wizardStep) {
-        setStepIdx(Math.min(Math.max(data.employee.wizardStep - 1, 0), STEPS.length - 1));
+        // Resume into complete path when the draft is past the quick-add steps.
+        const resumedStep = Math.max(data.employee.wizardStep - 1, 0);
+        if (resumedStep > QUICK_STEPS.length - 1) {
+          setPath("complete");
+          setStepIdx(Math.min(resumedStep, ALL_STEPS.length - 1));
+        } else {
+          setStepIdx(Math.min(resumedStep, QUICK_STEPS.length - 1));
+        }
       }
     }
   }, []);
@@ -382,7 +416,7 @@ export function EmployeeWizardClient({ resumeId }: { resumeId?: string }) {
       return false;
     }
     setEmployee(data.employee);
-    if (advance && stepIdx < STEPS.length - 1) setStepIdx((i) => i + 1);
+    if (advance && stepIdx < steps.length - 1) setStepIdx((i) => i + 1);
     return true;
   }
 
@@ -391,8 +425,45 @@ export function EmployeeWizardClient({ resumeId }: { resumeId?: string }) {
   }
 
   async function goNext() {
-    const ok = await saveStep(currentStep, true);
-    if (!ok) return;
+    // Quick Add still needs hire date + position for finalize — save defaults with personal.
+    if (path === "quick" && currentStep === "personal") {
+      const personalOk = await saveStep("personal", false);
+      if (!personalOk) return;
+      const hire =
+        String(form.hireDate || "").trim() || new Date().toISOString().slice(0, 10);
+      const position =
+        String(form.positionTitle || "").trim() || t("defaultPosition");
+      setForm((prev) => ({
+        ...prev,
+        hireDate: hire,
+        positionTitle: position,
+        status: prev.status || "ACTIVE",
+        employmentType: prev.employmentType || "FULL_TIME",
+      }));
+      const empRes = await apiFetch(`/api/employees/${employeeId}/wizard`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          step: "employment",
+          payload: {
+            status: "ACTIVE",
+            positionTitle: position,
+            employmentType: String(form.employmentType || "FULL_TIME"),
+            hireDate: new Date(hire).toISOString(),
+            payrollActive: true,
+            payGroupId: form.payGroupId ? String(form.payGroupId) : null,
+          },
+        }),
+      });
+      const empData = await empRes.json().catch(() => ({}));
+      if (!empRes.ok) {
+        setError(empData.error || t("saveFailed"));
+        return;
+      }
+      setEmployee(empData.employee);
+      if (stepIdx < steps.length - 1) setStepIdx((i) => i + 1);
+      return;
+    }
+    await saveStep(currentStep, true);
   }
 
   async function finalize(addAnother = false) {
@@ -434,41 +505,48 @@ export function EmployeeWizardClient({ resumeId }: { resumeId?: string }) {
       />
 
       <div className="card stack settings-compact-card">
+      <div className="wizard-path-toggle" role="group" aria-label={t("pathLabel")}>
+        <button
+          type="button"
+          className="button-secondary button-compact"
+          data-active={path === "quick"}
+          disabled={saving}
+          onClick={() => switchPath("quick")}
+        >
+          {t("pathQuick")}
+        </button>
+        <button
+          type="button"
+          className="button-secondary button-compact"
+          data-active={path === "complete"}
+          disabled={saving}
+          onClick={() => switchPath("complete")}
+        >
+          {t("pathComplete")}
+        </button>
+      </div>
+      <p className="muted">{path === "quick" ? t("pathQuickHelp") : t("pathCompleteHelp")}</p>
       <p className="muted employee-wizard-step-of">
-        {t("stepOf", { current: stepIdx + 1, total: STEPS.length })}
+        {t("stepNamed", {
+          current: stepIdx + 1,
+          total: steps.length,
+          name: t(`steps.${currentStep}`),
+        })}
       </p>
-      <ol
-        className="wizard-stepper employee-wizard-stepper wizard-stepper-progress"
-        aria-label={t("stepsLabel")}
+      <div
+        className="wizard-progress"
+        aria-hidden
         style={
           {
-            "--wizard-progress": `${STEPS.length <= 1 ? 0 : (stepIdx / (STEPS.length - 1)) * 100}%`,
+            ["--wizard-progress" as string]: `${((stepIdx + 1) / steps.length) * 100}%`,
           } as CSSProperties
         }
       >
-        {STEPS.map((step, idx) => {
-          const reachable = idx <= stepIdx;
-          return (
-            <li
-              key={step}
-              className="wizard-step"
-              data-done={idx < stepIdx}
-              data-active={idx === stepIdx}
-              data-clickable={reachable}
-            >
-              <button
-                type="button"
-                className="employee-step-btn"
-                disabled={!reachable || saving || idx === stepIdx}
-                onClick={() => goToStep(step)}
-              >
-                <span className="wizard-step-marker">{idx < stepIdx ? "✓" : idx + 1}</span>
-                <span className="wizard-step-label">{t(`steps.${step}`)}</span>
-              </button>
-            </li>
-          );
-        })}
-      </ol>
+        <div
+          className="wizard-progress-fill"
+          style={{ width: `${((stepIdx + 1) / steps.length) * 100}%` }}
+        />
+      </div>
 
       <div className="wizard-panel stack">
         {currentStep === "personal" ? (
@@ -533,6 +611,26 @@ export function EmployeeWizardClient({ resumeId }: { resumeId?: string }) {
                 ))}
               </select>
             </label>
+            {path === "quick" ? (
+              <>
+                <label>
+                  {t("position")}
+                  <input
+                    value={String(form.positionTitle ?? "")}
+                    onChange={(e) => setField("positionTitle", e.target.value)}
+                    placeholder={t("defaultPosition")}
+                  />
+                </label>
+                <label>
+                  {t("hireDate")}
+                  <input
+                    type="date"
+                    value={String(form.hireDate ?? "").slice(0, 10)}
+                    onChange={(e) => setField("hireDate", e.target.value)}
+                  />
+                </label>
+              </>
+            ) : null}
           </div>
         ) : null}
 
