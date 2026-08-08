@@ -1126,6 +1126,7 @@ input:not([type]) {
 
 .table-wrap {
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .data-table {
@@ -1379,26 +1380,16 @@ input:not([type]) {
   max-width: 100%;
 }
 
-@media (max-width: 720px) {
-  .employee-tabs {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    padding-bottom: 0.25rem;
-    -webkit-overflow-scrolling: touch;
-  }
-
-  .employee-tab {
-    flex: 0 0 auto;
-  }
-}
-
 .employee-tab {
   border: 1px solid var(--line);
   background: white;
   border-radius: 999px;
-  padding: 0.4rem 0.85rem;
+  padding: 0.45rem 0.9rem;
   color: var(--muted);
   cursor: pointer;
+  white-space: nowrap;
+  flex: 0 0 auto;
+  max-width: none;
 }
 
 .employee-tab[data-active="true"] {
@@ -1406,6 +1397,50 @@ input:not([type]) {
   border-color: rgba(15, 106, 77, 0.25);
   color: var(--brand-strong);
   font-weight: 600;
+}
+
+/* Phone: scroll tabs (full labels), hide secondary employee-list columns. */
+@media (max-width: 720px) {
+  .employee-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    padding-bottom: 0.35rem;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+  }
+
+  .employee-tab {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    min-height: 2.4rem;
+  }
+
+  .col-optional {
+    display: none;
+  }
+
+  .filter-bar.card {
+    grid-template-columns: 1fr;
+  }
+
+  .page-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.75rem;
+  }
+
+  .page-header-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .page-header-actions .button-primary,
+  .page-header-actions .button-secondary {
+    flex: 1 1 auto;
+    text-align: center;
+  }
 }
 
 .notif-center {

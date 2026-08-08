@@ -23,20 +23,20 @@ Automated coverage:
 
 **Resolved.** View links to `/payroll/history/[payRunId]` (read-only detail of that run’s items). Drafts still Resume to the wizard. Covered by `payroll-history-detail-readonly`.
 
-## #3 Mobile / responsive — what “smoke polish” covered
+## #3 Mobile / responsive
 
-**Approach chosen:** shared responsive polish on existing screens (not a separate mobile-only flow).
+Phone-width (≤720px) fixes verified against Run Payroll, Add Employee, employee list/detail:
 
 | Screen | Change |
 |---|---|
-| Auth / login | Horizontally centered auth card (`auth-main` + `auth-page`) — also #21 |
-| Employee profile tabs | Horizontal scroll tab bar at ≤720px |
-| Form grids | Compact grids collapse to 1 column at ≤720px; labels `min-width: 0` |
-| Add Employee wizard | Progress fill line; existing single-column form-grid on narrow |
-| Run Payroll wizard | Existing payroll stepper wraps at ≤900px (prior work) |
-| Employer dashboard / tables | Existing filter-bar and table-wrap overflow rules |
+| Employee list | Secondary columns (`col-optional`) hidden — keep Name / Status / Rate / Actions |
+| Employee detail tabs | Full labels, `nowrap` + horizontal scroll (no “Com” truncation) |
+| Filter / page header | Stack to one column; primary actions stretch for tap targets |
+| Form grids | Compact grids → 1 column |
+| Run Payroll | Stepper wraps; actions stretch (prior ≤900px rules) |
+| Add Employee | Slim progress + single-column fields |
 
-**Still Partial:** no dedicated phone IA redesign; deep axe / device matrix still manual.
+**Still out of scope:** full phone IA redesign / axe matrix.
 
 ## #4 Translation — concrete remaining backlog
 

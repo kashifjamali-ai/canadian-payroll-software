@@ -267,21 +267,21 @@ export function EmployeesClient({ locale }: { locale: string }) {
         <table className="data-table">
           <thead>
             <tr>
-              <th>{t("colNumber")}</th>
+              <th className="col-optional">{t("colNumber")}</th>
               <th>{t("colName")}</th>
               <th>{t("colStatus")}</th>
-              <th>{t("colPosition")}</th>
-              <th>{t("colEmploymentType")}</th>
-              <th>{t("colPayType")}</th>
+              <th className="col-optional">{t("colPosition")}</th>
+              <th className="col-optional">{t("colEmploymentType")}</th>
+              <th className="col-optional">{t("colPayType")}</th>
               <th>{t("colRate")}</th>
-              <th>{t("colLastPayroll")}</th>
+              <th className="col-optional">{t("colLastPayroll")}</th>
               <th>{t("colActions")}</th>
             </tr>
           </thead>
           <tbody>
             {employees.map((emp) => (
               <tr key={emp.id}>
-                <td>{emp.employeeNumber}</td>
+                <td className="col-optional">{emp.employeeNumber}</td>
                 <td>
                   <Link href={`/employees/${emp.id}`}>{emp.name}</Link>
                   {emp.isDraft ? <StatusBadge label={t("draftBadge")} tone="neutral" /> : null}
@@ -292,11 +292,13 @@ export function EmployeesClient({ locale }: { locale: string }) {
                     tone={toneForEmployeeStatus(emp.status)}
                   />
                 </td>
-                <td>{emp.positionTitle ?? "—"}</td>
-                <td>{tOptions(`employmentType.${emp.employmentType}`)}</td>
-                <td>{tOptions(`payType.${emp.payType}`)}</td>
+                <td className="col-optional">{emp.positionTitle ?? "—"}</td>
+                <td className="col-optional">
+                  {tOptions(`employmentType.${emp.employmentType}`)}
+                </td>
+                <td className="col-optional">{tOptions(`payType.${emp.payType}`)}</td>
                 <td>{formatRate(emp, locale)}</td>
-                <td>
+                <td className="col-optional">
                   {emp.lastPayrollDate
                     ? new Date(emp.lastPayrollDate).toLocaleDateString(locale)
                     : "—"}
