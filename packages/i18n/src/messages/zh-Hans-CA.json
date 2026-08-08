@@ -331,7 +331,12 @@
     "inviteAccess": "Invite a teammate or accountant",
     "inviteAccessNote": "Same invite form for team members and accountants — choose the role that fits.",
     "payCodeTax": "适用所得税",
-    "payCodeTaxShort": "税"
+    "payCodeTaxShort": "税",
+    "provinceShort": "省/地区",
+    "email": "电子邮件",
+    "unitSuite": "单元/套房",
+    "unitSuitePlaceholder": "例如 Suite 200",
+    "addUnitSuite": "添加单元/套房号"
   },
   "wizard": {
     "basics": "基本信息",
@@ -687,7 +692,8 @@
     "basePayAmount": "基本工资",
     "perMileRate": "每英里费率",
     "defaultRegularHours": "默认常规工时",
-    "commissionRateHint": "Enter percent points (e.g. 25 for 25%). Gross pay = rate % × sales amount entered in payroll."
+    "commissionRateHint": "Enter percent points (e.g. 25 for 25%). Gross pay = rate % × sales amount entered in payroll.",
+    "emergencySection": "紧急联系人"
   },
   "payrollWorkflow": {
     "title": "工资",
@@ -901,7 +907,12 @@
     "colPrimary": "工时 / 单位",
     "colRate": "费率",
     "colGrossDetail": "总额",
-    "noEmployees": "此工资单没有员工明细。"
+    "noEmployees": "此工资单没有员工明细。",
+    "correctedRunTitle": "创建更正的工资单？",
+    "correctedRunHelp": "工资单 {number} 已作废。使用相同的发薪组和员工开始新的运行以录入更正金额。",
+    "correctedRunAction": "创建更正运行",
+    "correctedRunDismiss": "暂不",
+    "correctedRunFailed": "无法启动更正工资单。请打开运行工资继续。"
   },
   "reports": {
     "title": "报表",
@@ -1505,7 +1516,7 @@
     "noPayments": "尚无付款记录。",
     "taxYear": "税年",
     "payFlowTitle": "支付承包商",
-    "payFlowHelp": "简短付款流程 — 与员工运行工资分开。使用 费率 × 数量 = 金额。",
+    "payFlowHelp": "记录向该承包商的付款。",
     "enterPayment": "录入付款",
     "rateQuantityHint": "金额 = 费率 × 数量。有默认费率时会预填。",
     "quantityHours": "小时",
@@ -1547,7 +1558,18 @@
     "ratePerProject": "Per project",
     "ratePerMile": "Per mile",
     "defaultRate": "Rate / fee",
-    "closePayments": "Close"
+    "closePayments": "Close",
+    "printReceipt": "打印 / 保存 PDF",
+    "viewReceipt": "查看收据",
+    "companyPaymentsTitle": "承包商付款",
+    "companyPaymentsSubtitle": "本公司全部承包商付款 — 可按承包商、日期或税年筛选。",
+    "companyPaymentsEmpty": "记录承包商付款后将显示在此处。此历史将用于未来 T4A 申报。",
+    "filterContractor": "承包商",
+    "filterAllContractors": "全部承包商",
+    "filterAllYears": "全部年份",
+    "filterFrom": "从",
+    "filterTo": "至",
+    "t4aDataNote": "T4A 申报将按承包商与税年汇总这些 ContractorPayment 记录。"
   },
   "customReport": {
     "title": "自定义报表生成器",

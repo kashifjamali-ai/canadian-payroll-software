@@ -2,10 +2,15 @@
 
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
-import { Link } from "@/i18n/navigation";
+import { Link, useRouter } from "@/i18n/navigation";
 import { apiFetch } from "@/lib/auth/fetch";
 
 type LinkedRun = { id: string; payrollNumber: string | null };
+
+type WizardSeed = {
+  payGroupId?: string | null;
+  selectedEmployeeIds?: string[];
+};
 
 type HistoryRun = {
   id: string;
@@ -20,17 +25,25 @@ type HistoryRun = {
   voidReason?: string | null;
   linkedOriginal?: LinkedRun | null;
   linkedReversal?: LinkedRun | null;
+  wizardState?: WizardSeed | null;
 };
 
 export function PayrollCompleteClient({ locale }: { locale: string }) {
   const t = useTranslations("payrollComplete");
   const tOptions = useTranslations("options");
+  const router = useRouter();
   const [runs, setRuns] = useState<HistoryRun[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [voidTarget, setVoidTarget] = useState<HistoryRun | null>(null);
   const [voidReason, setVoidReason] = useState("");
+  const [correctedSeed, setCorrectedSeed] = useState<{
+    payGroupId: string | null;
+    selectedEmployeeIds: string[];
+    voidedNumber: string;
+  } | null>(null);
+  const [startingCorrected, setStartingCorrected] = useState(false);
 
   const load = useCallback(() => {
     setLoading(true);
@@ -94,10 +107,56 @@ export function PayrollCompleteClient({ locale }: { locale: string }) {
       setMessage(data.error || t("voidFailed"));
       return;
     }
+    const seed = voidTarget.wizardState;
+    setCorrectedSeed({
+      payGroupId: seed?.payGroupId ?? null,
+      selectedEmployeeIds: seed?.selectedEmployeeIds ?? [],
+      voidedNumber: voidTarget.payrollNumber || voidTarget.id.slice(0, 8),
+    });
     setVoidTarget(null);
     setVoidReason("");
     setMessage(t("voidSuccess"));
     load();
+  }
+
+  async function startCorrectedRun() {
+    if (!correctedSeed) return;
+    setStartingCorrected(true);
+    setMessage(null);
+    try {
+      if (correctedSeed.payGroupId) {
+        const groupRes = await apiFetch("/api/payroll/wizard", {
+          method: "PATCH",
+          body: JSON.stringify({ payGroupId: correctedSeed.payGroupId, step: 1 }),
+        });
+        if (!groupRes.ok) {
+          const data = await groupRes.json().catch(() => ({}));
+          setMessage(data.error || t("correctedRunFailed"));
+          setStartingCorrected(false);
+          return;
+        }
+      }
+      if (correctedSeed.selectedEmployeeIds.length > 0) {
+        const empRes = await apiFetch("/api/payroll/wizard", {
+          method: "PATCH",
+          body: JSON.stringify({
+            selectedEmployeeIds: correctedSeed.selectedEmployeeIds,
+            step: 2,
+          }),
+        });
+        if (!empRes.ok) {
+          const data = await empRes.json().catch(() => ({}));
+          setMessage(data.error || t("correctedRunFailed"));
+          setStartingCorrected(false);
+          return;
+        }
+      }
+      setCorrectedSeed(null);
+      router.push("/payroll?step=1");
+    } catch {
+      setMessage(t("correctedRunFailed"));
+      setStartingCorrected(false);
+    }
   }
 
   async function deleteDraft(run: HistoryRun) {
@@ -132,6 +191,33 @@ export function PayrollCompleteClient({ locale }: { locale: string }) {
       </div>
 
       {message ? <p className="form-message">{message}</p> : null}
+
+      {correctedSeed ? (
+        <section className="card stack" aria-live="polite">
+          <h2>{t("correctedRunTitle")}</h2>
+          <p className="muted">
+            {t("correctedRunHelp", { number: correctedSeed.voidedNumber })}
+          </p>
+          <div className="inline-actions">
+            <button
+              type="button"
+              className="button-primary"
+              disabled={startingCorrected}
+              onClick={() => void startCorrectedRun()}
+            >
+              {t("correctedRunAction")}
+            </button>
+            <button
+              type="button"
+              className="button-secondary"
+              disabled={startingCorrected}
+              onClick={() => setCorrectedSeed(null)}
+            >
+              {t("correctedRunDismiss")}
+            </button>
+          </div>
+        </section>
+      ) : null}
 
       <section className="card stack">
         <h2>{t("historyTitle")}</h2>

@@ -1,10 +1,12 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type RefObject } from "react";
 import { useSearchParams } from "next/navigation";
 import { Link, useRouter } from "@/i18n/navigation";
 import { PageHeader } from "@/components/shell/page-header";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Popover } from "@/components/ui/popover";
 import { apiFetch } from "@/lib/auth/fetch";
 import { commissionRateAsPercentPoints } from "@/lib/payroll/commission";
 import { mockGrossPreview, mockStatutoryPreview } from "@/lib/payroll/mock-calc";
@@ -1195,17 +1197,14 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
             <h2>{t("employeesTitle")}</h2>
             <p className="muted">{t("employeesHelp")}</p>
             <div className="inline-actions">
-              <label className="checkbox-inline">
-                <input
-                  type="checkbox"
-                  checked={
-                    payload.employees.length > 0 && selected.size === payload.employees.length
-                  }
-                  disabled={locked || payload.employees.length === 0}
-                  onChange={(e) => toggleAll(e.target.checked)}
-                />
-                {t("selectAll")}
-              </label>
+              <Checkbox
+                label={t("selectAll")}
+                checked={
+                  payload.employees.length > 0 && selected.size === payload.employees.length
+                }
+                disabled={locked || payload.employees.length === 0}
+                onChange={(e) => toggleAll(e.target.checked)}
+              />
               <span className="muted">
                 {t("selectedCount", { count: selected.size, total: payload.employees.length })}
               </span>
@@ -1227,11 +1226,11 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
                 {payload.employees.map((emp) => (
                   <li key={emp.id}>
                     <label className="payroll-employee-row">
-                      <input
-                        type="checkbox"
+                      <Checkbox
                         checked={selected.has(emp.id)}
                         disabled={locked}
                         onChange={(e) => toggleOne(emp.id, e.target.checked)}
+                        aria-label={emp.name}
                       />
                       <span className="payroll-employee-name">{emp.name}</span>
                       <span className="muted">{payTypeLabel(emp.payType)}</span>
@@ -1526,53 +1525,62 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
                         <td>
                           {attention ? (
                             <div className="payroll-flag-cell">
-                              <button
-                                type="button"
-                                className="payroll-flag-btn"
-                                title={attention.issues.join("; ")}
-                                aria-label={t("attentionFlagLabel", {
-                                  name: row.name,
-                                  issues: attention.issues.join("; "),
-                                })}
-                                aria-expanded={flagOpen}
-                                onClick={() =>
-                                  setFlagExpandedId((id) =>
-                                    id === row.employeeId ? null : row.employeeId,
-                                  )
+                              <Popover
+                                open={flagOpen}
+                                onOpenChange={(next) =>
+                                  setFlagExpandedId(next ? row.employeeId : null)
                                 }
+                                align="end"
+                                role="dialog"
+                                className="payroll-flag-detail"
+                                estimatedWidth={260}
+                                estimatedHeight={160}
+                                trigger={({ ref, open: isOpen, toggle }) => (
+                                  <button
+                                    ref={ref as RefObject<HTMLButtonElement>}
+                                    type="button"
+                                    className="payroll-flag-btn"
+                                    title={attention.issues.join("; ")}
+                                    aria-label={t("attentionFlagLabel", {
+                                      name: row.name,
+                                      issues: attention.issues.join("; "),
+                                    })}
+                                    aria-expanded={isOpen}
+                                    onClick={toggle}
+                                  >
+                                    <span aria-hidden="true">⚠️</span>
+                                  </button>
+                                )}
                               >
-                                <span aria-hidden="true">⚠️</span>
-                              </button>
-                              {flagOpen ? (
-                                <div className="payroll-flag-detail" role="region">
-                                  <ul className="payroll-flag-issues">
-                                    {attention.issues.map((issue) => (
-                                      <li key={issue}>{issue}</li>
-                                    ))}
-                                  </ul>
-                                  <div className="inline-actions">
-                                    <Link
-                                      href={`/employees/${row.employeeId}`}
-                                      className="button-link"
-                                    >
-                                      {t("attentionFixLink")}
-                                    </Link>
-                                    <button
-                                      type="button"
-                                      className="button-link"
-                                      disabled={locked || busy}
-                                      onClick={() => {
-                                        const next = new Set(excluded);
-                                        if (next.has(row.employeeId)) next.delete(row.employeeId);
-                                        else next.add(row.employeeId);
-                                        void persistExclusions(next);
-                                      }}
-                                    >
-                                      {isExcluded ? t("includeEmployee") : t("excludeEmployee")}
-                                    </button>
-                                  </div>
+                                <ul className="payroll-flag-issues">
+                                  {attention.issues.map((issue) => (
+                                    <li key={issue}>{issue}</li>
+                                  ))}
+                                </ul>
+                                <div className="inline-actions">
+                                  <Link
+                                    href={`/employees/${row.employeeId}`}
+                                    className="button-link"
+                                    onClick={() => setFlagExpandedId(null)}
+                                  >
+                                    {t("attentionFixLink")}
+                                  </Link>
+                                  <button
+                                    type="button"
+                                    className="button-link"
+                                    disabled={locked || busy}
+                                    onClick={() => {
+                                      const next = new Set(excluded);
+                                      if (next.has(row.employeeId)) next.delete(row.employeeId);
+                                      else next.add(row.employeeId);
+                                      setFlagExpandedId(null);
+                                      void persistExclusions(next);
+                                    }}
+                                  >
+                                    {isExcluded ? t("includeEmployee") : t("excludeEmployee")}
+                                  </button>
                                 </div>
-                              ) : null}
+                              </Popover>
                             </div>
                           ) : (
                             <span className="muted">—</span>

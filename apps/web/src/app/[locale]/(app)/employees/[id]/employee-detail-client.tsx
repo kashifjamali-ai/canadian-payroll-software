@@ -402,9 +402,9 @@ export function EmployeeDetailClient({
       ) : null}
 
       {tab === "overview" && (
-        <form className="card stack" onSubmit={handleProfileSubmit}>
+        <form className="card stack employee-detail-form" onSubmit={handleProfileSubmit}>
           <h2>{t("tabs.overview")}</h2>
-          <div className="form-grid form-grid-compact">
+          <div className="form-grid form-grid-compact form-grid-dense">
             <label>
               {t("employeeStatus")}
               <select
@@ -485,6 +485,7 @@ export function EmployeeDetailClient({
                 ))}
               </select>
             </label>
+            <p className="form-section-label">{t("emergencySection")}</p>
             <label>
               {t("emergencyName")}
               <input
@@ -522,7 +523,7 @@ export function EmployeeDetailClient({
           }}
         >
           <h2>{t("tabs.employment")}</h2>
-          <div className="form-grid form-grid-compact">
+          <div className="form-grid form-grid-compact form-grid-dense">
             <label>
               {t("position")}
               <input
@@ -600,7 +601,7 @@ export function EmployeeDetailClient({
           }}
         >
           <h2>{t("tabs.compensation")}</h2>
-          <div className="form-grid form-grid-compact">
+          <div className="form-grid form-grid-compact form-grid-dense">
             <label>
               {t("payType")}
               <select
@@ -814,7 +815,7 @@ export function EmployeeDetailClient({
           ) : (
             <p className="muted">{t("noSin")}</p>
           )}
-          <div className="form-grid form-grid-compact">
+          <div className="form-grid form-grid-compact form-grid-dense">
             <label>
               {t("federalTd1")}
               <input
@@ -947,7 +948,7 @@ export function EmployeeDetailClient({
           ) : (
             <p className="badge warn">{t("noBanking")}</p>
           )}
-          <div className="form-grid form-grid-compact">
+          <div className="form-grid form-grid-compact form-grid-dense">
             <label>
               {t("institutionNumber")}
               <input
@@ -1013,7 +1014,7 @@ export function EmployeeDetailClient({
           }}
         >
           <h2>{t("tabs.vacation")}</h2>
-          <div className="form-grid form-grid-compact">
+          <div className="form-grid form-grid-compact form-grid-dense">
             <label>
               {t("vacationPercent")}
               <input

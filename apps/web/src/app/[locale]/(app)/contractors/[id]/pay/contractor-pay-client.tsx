@@ -7,6 +7,10 @@ import {
   RateQuantityAmount,
   computeRateTimesQuantity,
 } from "@/components/payroll/rate-quantity-amount";
+import {
+  PaymentReceiptCard,
+  type PaymentReceiptData,
+} from "@/components/contractors/payment-receipt";
 import { PageHeader } from "@/components/shell/page-header";
 import { apiFetch } from "@/lib/auth/fetch";
 
@@ -52,7 +56,7 @@ export function ContractorPayClient({
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [receipt, setReceipt] = useState<Payment | null>(null);
+  const [receipt, setReceipt] = useState<PaymentReceiptData | null>(null);
 
   const load = useCallback(() => {
     setLoading(true);
@@ -83,6 +87,12 @@ export function ContractorPayClient({
   const money = (n: number) =>
     new Intl.NumberFormat(locale, { style: "currency", currency: "CAD" }).format(n);
 
+  async function loadReceipt(paymentId: string) {
+    const res = await fetch(`/api/contractors/payments/${paymentId}`);
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data.payment) setReceipt(data.payment);
+  }
+
   async function savePayment(e: FormEvent) {
     e.preventDefault();
     if (!contractor) return;
@@ -107,11 +117,11 @@ export function ContractorPayClient({
       setError(data.error || t("paymentFailed"));
       return;
     }
-    setReceipt(data.payment);
     setMessage(t("paymentSaved"));
     setDescription("");
     setQuantity("1");
     setPayments((prev) => [data.payment, ...prev]);
+    await loadReceipt(data.payment.id);
   }
 
   if (loading) {
@@ -136,15 +146,22 @@ export function ContractorPayClient({
     <div className="stack contractor-pay-flow">
       <PageHeader
         title={t("payFlowTitle")}
-        subtitle={`${contractor.legalName} · ${contractor.contractorNumber}`}
+        subtitle={t("payFlowHelp")}
         actions={
-          <Link href="/contractors" className="button-secondary">
-            {t("backToList")}
-          </Link>
+          <div className="inline-actions">
+            <Link href="/contractors/payments" className="button-secondary">
+              {t("companyPaymentsTitle")}
+            </Link>
+            <Link href="/contractors" className="button-secondary">
+              {t("backToList")}
+            </Link>
+          </div>
         }
       />
 
-      <p className="muted">{t("payFlowHelp")}</p>
+      <p className="muted">
+        {contractor.legalName} · {contractor.contractorNumber}
+      </p>
       {message ? <p className="badge ok">{message}</p> : null}
       {error ? (
         <p className="field-error" role="alert">
@@ -153,40 +170,31 @@ export function ContractorPayClient({
       ) : null}
 
       {receipt ? (
-        <section className="card stack contractor-payment-receipt" aria-live="polite">
-          <h2>{t("receiptTitle")}</h2>
-          <dl className="review-dl">
-            <dt>{t("colName")}</dt>
-            <dd>{contractor.legalName}</dd>
-            <dt>{t("amount")}</dt>
-            <dd>{money(receipt.amount)}</dd>
-            <dt>{t("description")}</dt>
-            <dd>{receipt.description || "—"}</dd>
-            <dt>{t("taxYear")}</dt>
-            <dd>{receipt.taxYear}</dd>
-            <dt>{t("paidOn")}</dt>
-            <dd>{new Date(receipt.paidOn).toLocaleDateString(locale)}</dd>
-          </dl>
-          <div className="wizard-actions">
-            <button
-              type="button"
-              className="button-secondary"
-              onClick={() => setReceipt(null)}
-            >
-              {t("recordAnother")}
-            </button>
-            <Link href="/contractors" className="button-primary">
-              {t("backToList")}
-            </Link>
-          </div>
-        </section>
+        <PaymentReceiptCard
+          locale={locale}
+          payment={receipt}
+          actions={
+            <>
+              <button
+                type="button"
+                className="button-secondary"
+                onClick={() => setReceipt(null)}
+              >
+                {t("recordAnother")}
+              </button>
+              <Link href="/contractors" className="button-primary">
+                {t("backToList")}
+              </Link>
+            </>
+          }
+        />
       ) : (
         <section className="card stack">
           <h2>{t("enterPayment")}</h2>
           <p className="muted">
             {contractor.paymentTerms
               ? `${t("paymentTerms")}: ${contractor.paymentTerms}`
-              : t("paymentsHelp")}
+              : null}
           </p>
           <form className="stack" onSubmit={(e) => void savePayment(e)}>
             <RateQuantityAmount
@@ -234,7 +242,9 @@ export function ContractorPayClient({
               <li key={p.id} className="timeline-item">
                 <span className="timeline-dot" aria-hidden />
                 <div>
-                  <strong>{money(p.amount)}</strong>
+                  <Link href={`/contractors/payments/${p.id}`} className="button-link">
+                    <strong>{money(p.amount)}</strong>
+                  </Link>
                   <p className="timeline-meta muted">
                     {new Date(p.paidOn).toLocaleDateString(locale)}
                     {p.description ? ` · ${p.description}` : ""}

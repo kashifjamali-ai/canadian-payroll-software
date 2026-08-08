@@ -2,6 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { FormEvent, useEffect, useState } from "react";
+import { Checkbox } from "@/components/ui/checkbox";
 import { apiFetch } from "@/lib/auth/fetch";
 import {
   type PayCodeCatalog,
@@ -150,53 +151,44 @@ export function CompanyPayCodesSection({
                         </td>
                         {showStatutory ? (
                           <td>
-                            <label className="checkbox-inline">
-                              <input
-                                type="checkbox"
-                                checked={row.cppApplicable !== false}
-                                onChange={(e) =>
-                                  updateCode(catalogKey, row.code, {
-                                    cppApplicable: e.target.checked,
-                                  })
-                                }
-                                aria-label={t("payCodeCpp")}
-                              />
-                              {t("payCodeCppShort")}
-                            </label>
+                            <Checkbox
+                              label={t("payCodeCppShort")}
+                              checked={row.cppApplicable !== false}
+                              onChange={(e) =>
+                                updateCode(catalogKey, row.code, {
+                                  cppApplicable: e.target.checked,
+                                })
+                              }
+                              aria-label={t("payCodeCpp")}
+                            />
                           </td>
                         ) : null}
                         {showStatutory ? (
                           <td>
-                            <label className="checkbox-inline">
-                              <input
-                                type="checkbox"
-                                checked={Boolean(row.eiApplicable)}
-                                onChange={(e) =>
-                                  updateCode(catalogKey, row.code, {
-                                    eiApplicable: e.target.checked,
-                                  })
-                                }
-                                aria-label={t("payCodeEi")}
-                              />
-                              {t("payCodeEiShort")}
-                            </label>
+                            <Checkbox
+                              label={t("payCodeEiShort")}
+                              checked={Boolean(row.eiApplicable)}
+                              onChange={(e) =>
+                                updateCode(catalogKey, row.code, {
+                                  eiApplicable: e.target.checked,
+                                })
+                              }
+                              aria-label={t("payCodeEi")}
+                            />
                           </td>
                         ) : null}
                         {showStatutory ? (
                           <td>
-                            <label className="checkbox-inline">
-                              <input
-                                type="checkbox"
-                                checked={row.taxApplicable !== false}
-                                onChange={(e) =>
-                                  updateCode(catalogKey, row.code, {
-                                    taxApplicable: e.target.checked,
-                                  })
-                                }
-                                aria-label={t("payCodeTax")}
-                              />
-                              {t("payCodeTaxShort")}
-                            </label>
+                            <Checkbox
+                              label={t("payCodeTaxShort")}
+                              checked={row.taxApplicable !== false}
+                              onChange={(e) =>
+                                updateCode(catalogKey, row.code, {
+                                  taxApplicable: e.target.checked,
+                                })
+                              }
+                              aria-label={t("payCodeTax")}
+                            />
                           </td>
                         ) : null}
                         <td>
@@ -240,14 +232,12 @@ export function CompanyPayCodesSection({
           );
         })}
 
-        <label className="checkbox-row">
-          <input
-            type="checkbox"
-            checked={showArchived}
-            onChange={(e) => setShowArchived(e.target.checked)}
-          />
-          {t("payCodeShowArchived")}
-        </label>
+        <Checkbox
+          variant="block"
+          label={t("payCodeShowArchived")}
+          checked={showArchived}
+          onChange={(e) => setShowArchived(e.target.checked)}
+        />
 
         <form className="stack" onSubmit={addCustom}>
           <h3>{t("payCodeAddCustom")}</h3>
@@ -280,30 +270,21 @@ export function CompanyPayCodesSection({
           </div>
           {newKind !== "DEDUCTION" ? (
             <div className="inline-actions">
-              <label className="checkbox-inline">
-                <input
-                  type="checkbox"
-                  checked={newCpp}
-                  onChange={(e) => setNewCpp(e.target.checked)}
-                />
-                {t("payCodeCpp")}
-              </label>
-              <label className="checkbox-inline">
-                <input
-                  type="checkbox"
-                  checked={newEi}
-                  onChange={(e) => setNewEi(e.target.checked)}
-                />
-                {t("payCodeEi")}
-              </label>
-              <label className="checkbox-inline">
-                <input
-                  type="checkbox"
-                  checked={newTax}
-                  onChange={(e) => setNewTax(e.target.checked)}
-                />
-                {t("payCodeTax")}
-              </label>
+              <Checkbox
+                label={t("payCodeCpp")}
+                checked={newCpp}
+                onChange={(e) => setNewCpp(e.target.checked)}
+              />
+              <Checkbox
+                label={t("payCodeEi")}
+                checked={newEi}
+                onChange={(e) => setNewEi(e.target.checked)}
+              />
+              <Checkbox
+                label={t("payCodeTax")}
+                checked={newTax}
+                onChange={(e) => setNewTax(e.target.checked)}
+              />
             </div>
           ) : null}
           <button type="submit" className="button-secondary">

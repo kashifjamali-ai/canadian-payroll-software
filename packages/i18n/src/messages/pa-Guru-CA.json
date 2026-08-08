@@ -331,7 +331,12 @@
     "inviteAccess": "Invite a teammate or accountant",
     "inviteAccessNote": "Same invite form for team members and accountants — choose the role that fits.",
     "payCodeTax": "Tax applicable",
-    "payCodeTaxShort": "Tax"
+    "payCodeTaxShort": "Tax",
+    "provinceShort": "Province",
+    "email": "Email",
+    "unitSuite": "Unit / suite",
+    "unitSuitePlaceholder": "e.g. Suite 200",
+    "addUnitSuite": "Add unit/suite number"
   },
   "wizard": {
     "basics": "ਮੂਲ ਜਾਣਕਾਰੀ",
@@ -687,7 +692,8 @@
     "basePayAmount": "ਮੂਲ ਤਨਖਾਹ ਰਕਮ",
     "perMileRate": "ਪ੍ਰਤੀ ਮੀਲ ਰੇਟ",
     "defaultRegularHours": "ਮੂਲ ਨਿਯਮਤ ਘੰਟੇ",
-    "commissionRateHint": "Enter percent points (e.g. 25 for 25%). Gross pay = rate % × sales amount entered in payroll."
+    "commissionRateHint": "Enter percent points (e.g. 25 for 25%). Gross pay = rate % × sales amount entered in payroll.",
+    "emergencySection": "Emergency contact"
   },
   "payrollWorkflow": {
     "title": "ਪੇਰੋਲ",
@@ -901,7 +907,12 @@
     "colPrimary": "ਘੰਟੇ / ਯੂਨਿਟ",
     "colRate": "ਰੇਟ",
     "colGrossDetail": "ਕੁੱਲ",
-    "noEmployees": "ਇਸ ਪੇਰੋਲ ਵਿੱਚ ਕੋਈ ਕਰਮਚਾਰੀ ਲਾਈਨ ਨਹੀਂ।"
+    "noEmployees": "ਇਸ ਪੇਰੋਲ ਵਿੱਚ ਕੋਈ ਕਰਮਚਾਰੀ ਲਾਈਨ ਨਹੀਂ।",
+    "correctedRunTitle": "Create a corrected payroll?",
+    "correctedRunHelp": "Payroll {number} was voided. Start a new run with the same pay group and employees to enter the corrected amounts.",
+    "correctedRunAction": "Create corrected run",
+    "correctedRunDismiss": "Not now",
+    "correctedRunFailed": "Unable to start the corrected payroll. Open Run payroll to continue."
   },
   "reports": {
     "title": "ਰਿਪੋਰਟਾਂ",
@@ -1535,7 +1546,7 @@
     "defaultRate": "Rate / fee",
     "closePayments": "Close",
     "payFlowTitle": "Pay contractor",
-    "payFlowHelp": "Short payment flow — separate from employee Run Payroll. Uses rate × quantity = amount.",
+    "payFlowHelp": "Record a payment to this contractor.",
     "enterPayment": "Enter payment",
     "rateQuantityHint": "Amount = rate × quantity. Prefills from the contractor default rate when set.",
     "quantityHours": "Hours",
@@ -1547,7 +1558,18 @@
     "recordAnother": "Record another payment",
     "backToList": "Back to contractors",
     "notFound": "Contractor not found.",
-    "amountRequired": "Enter a rate and quantity that produce an amount greater than zero."
+    "amountRequired": "Enter a rate and quantity that produce an amount greater than zero.",
+    "printReceipt": "Print / Save PDF",
+    "viewReceipt": "View receipt",
+    "companyPaymentsTitle": "Contractor payments",
+    "companyPaymentsSubtitle": "All contractor payments for this company — filter by contractor, date, or tax year.",
+    "companyPaymentsEmpty": "Record a contractor payment to see it here. This history feeds future T4A reporting.",
+    "filterContractor": "Contractor",
+    "filterAllContractors": "All contractors",
+    "filterAllYears": "All years",
+    "filterFrom": "From",
+    "filterTo": "To",
+    "t4aDataNote": "T4A reporting will aggregate these ContractorPayment records by contractor and tax year."
   },
   "customReport": {
     "title": "ਕਸਟਮ ਰਿਪੋਰਟ ਬਿਲਡਰ",

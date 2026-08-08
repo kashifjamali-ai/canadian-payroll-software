@@ -20,4 +20,7 @@
 
 - Payments remain rows on `ContractorPayment` scoped by `companyId` + `contractorId`.
 - They are **not** rows inside a `PayRun`.
-- Future T4A filing reads contractor payment history only.
+- Indexes already support T4A aggregation: `(companyId, taxYear)` and `(contractorId, paidOn)`.
+- Company-wide history: `GET /api/contractors/payments` (+ UI `/contractors/payments`).
+- Per-payment receipt: `/contractors/payments/[paymentId]` (print / save PDF).
+- Future T4A filing (#17.9) must read these same `ContractorPayment` rows — aggregate sum(amount) per contractor per tax year — no remodel needed.

@@ -142,6 +142,7 @@ export function CompanySettingsClient({
   const [saving, setSaving] = useState(false);
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
   const [members, setMembers] = useState<CompanyMember[]>([]);
+  const [showUnitSuite, setShowUnitSuite] = useState(false);
 
   useEffect(() => {
     setTab(resolveTab(tabParam));
@@ -170,7 +171,11 @@ export function CompanySettingsClient({
   useEffect(() => {
     fetch("/api/companies/current")
       .then((r) => r.json())
-      .then((data) => setCompany(data.company || {}));
+      .then((data) => {
+        const next = data.company || {};
+        setCompany(next);
+        if (next.addressLine2) setShowUnitSuite(true);
+      });
     loadInvitations();
     loadMembers();
   }, [loadInvitations, loadMembers]);
@@ -425,43 +430,58 @@ export function CompanySettingsClient({
                 />
               </label>
               <label>
-                {t("province")}
-                <select value={company.provinceCode || initial.provinceCode} disabled>
-                  {PROVINCES.map((p) => (
-                    <option key={p.code} value={p.code}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="form-grid-full">
                 {tWizard("addressLine1")}
                 <input
                   value={company.addressLine1 || ""}
                   onChange={(e) => updateField("addressLine1", e.target.value)}
                 />
               </label>
-              <label className="form-grid-full">
-                {t("addressLine2")}
-                <input
-                  value={company.addressLine2 || ""}
-                  onChange={(e) => updateField("addressLine2", e.target.value)}
-                />
-              </label>
-              <label>
-                {tWizard("city")}
-                <input
-                  value={company.city || ""}
-                  onChange={(e) => updateField("city", e.target.value)}
-                />
-              </label>
-              <label>
-                {tWizard("postalCode")}
-                <input
-                  value={company.postalCode || ""}
-                  onChange={(e) => updateField("postalCode", e.target.value)}
-                />
-              </label>
+              {showUnitSuite ? (
+                <label>
+                  {t("unitSuite")}
+                  <input
+                    value={company.addressLine2 || ""}
+                    onChange={(e) => updateField("addressLine2", e.target.value)}
+                    placeholder={t("unitSuitePlaceholder")}
+                  />
+                </label>
+              ) : (
+                <div className="form-grid-full">
+                  <button
+                    type="button"
+                    className="button-link"
+                    onClick={() => setShowUnitSuite(true)}
+                  >
+                    {t("addUnitSuite")}
+                  </button>
+                </div>
+              )}
+              <div className="form-grid-full company-address-row">
+                <label>
+                  {tWizard("city")}
+                  <input
+                    value={company.city || ""}
+                    onChange={(e) => updateField("city", e.target.value)}
+                  />
+                </label>
+                <label>
+                  {t("provinceShort")}
+                  <select value={company.provinceCode || initial.provinceCode} disabled>
+                    {PROVINCES.map((p) => (
+                      <option key={p.code} value={p.code}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  {tWizard("postalCode")}
+                  <input
+                    value={company.postalCode || ""}
+                    onChange={(e) => updateField("postalCode", e.target.value)}
+                  />
+                </label>
+              </div>
             </div>
           </section>
 
@@ -476,7 +496,7 @@ export function CompanySettingsClient({
                 />
               </label>
               <label>
-                {tWizard("generalEmail")}
+                {t("email")}
                 <input
                   type="email"
                   value={company.generalEmail || ""}

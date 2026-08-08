@@ -154,9 +154,14 @@ export function ContractorsClient({ locale }: { locale: string }) {
         subtitle={t("subtitle")}
         actions={
           !wizardOpen ? (
-            <button type="button" className="button-primary" onClick={openWizard}>
-              {t("addTitle")}
-            </button>
+            <div className="inline-actions">
+              <Link href="/contractors/payments" className="button-secondary">
+                {t("companyPaymentsTitle")}
+              </Link>
+              <button type="button" className="button-primary" onClick={openWizard}>
+                {t("addTitle")}
+              </button>
+            </div>
           ) : null
         }
       />
