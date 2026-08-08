@@ -551,70 +551,74 @@ export function EmployeeWizardClient({ resumeId }: { resumeId?: string }) {
 
       <div className="wizard-panel stack">
         {currentStep === "personal" ? (
-          <div className="form-grid form-grid-compact">
-            <FormField label={t("firstName")}>
-              <input
-                value={String(form.firstName ?? "")}
-                onChange={(e) => setField("firstName", e.target.value)}
-                required
-              />
-            </FormField>
-            <FormField label={t("lastName")}>
-              <input
-                value={String(form.lastName ?? "")}
-                onChange={(e) => setField("lastName", e.target.value)}
-                required
-              />
-            </FormField>
-            <FormField
-              label={t("sin")}
-              hint={
-                <>
-                  <span id="wizard-sin-hint" className="field-hint">
-                    {t("sinHint")}
-                  </span>
-                  {sinSoftInvalid ? (
-                    <span id="wizard-sin-warning" className="field-hint field-warn" role="status">
-                      {t("sinInvalidSoft")}
+          <div className="form-stack-pairs">
+            <div className="form-pair-row">
+              <FormField label={t("firstName")}>
+                <input
+                  value={String(form.firstName ?? "")}
+                  onChange={(e) => setField("firstName", e.target.value)}
+                  required
+                />
+              </FormField>
+              <FormField label={t("lastName")}>
+                <input
+                  value={String(form.lastName ?? "")}
+                  onChange={(e) => setField("lastName", e.target.value)}
+                  required
+                />
+              </FormField>
+            </div>
+            <div className="form-pair-row">
+              <FormField
+                label={t("sin")}
+                hint={
+                  <>
+                    <span id="wizard-sin-hint" className="field-hint">
+                      {t("sinHint")}
                     </span>
-                  ) : sinNeedsVerify ? (
-                    <span id="wizard-sin-warning" className="field-hint field-warn" role="status">
-                      {t("sinVerificationWarning")}
-                    </span>
-                  ) : null}
-                </>
-              }
-            >
-              <input
-                value={String(form.sin ?? "")}
-                onChange={(e) => setField("sin", e.target.value)}
-                placeholder={t("sinPlaceholder")}
-                autoComplete="off"
-                aria-describedby="wizard-sin-hint wizard-sin-warning"
-              />
-            </FormField>
-            <FormField label={t("email")}>
-              <input
-                type="email"
-                value={String(form.email ?? "")}
-                onChange={(e) => setField("email", e.target.value)}
-              />
-            </FormField>
-            <FormField label={t("province")}>
-              <select
-                value={String(form.provinceCode ?? "")}
-                onChange={(e) => setField("provinceCode", e.target.value)}
+                    {sinSoftInvalid ? (
+                      <span id="wizard-sin-warning" className="field-hint field-warn" role="status">
+                        {t("sinInvalidSoft")}
+                      </span>
+                    ) : sinNeedsVerify ? (
+                      <span id="wizard-sin-warning" className="field-hint field-warn" role="status">
+                        {t("sinVerificationWarning")}
+                      </span>
+                    ) : null}
+                  </>
+                }
               >
-                <option value="">{t("selectProvince")}</option>
-                {PROVINCES.map((p) => (
-                  <option key={p.code} value={p.code}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-            </FormField>
-            {path === "quick" ? (
-              <>
+                <input
+                  value={String(form.sin ?? "")}
+                  onChange={(e) => setField("sin", e.target.value)}
+                  placeholder={t("sinPlaceholder")}
+                  autoComplete="off"
+                  aria-describedby="wizard-sin-hint wizard-sin-warning"
+                />
+              </FormField>
+              <FormField label={t("email")}>
+                <input
+                  type="email"
+                  value={String(form.email ?? "")}
+                  onChange={(e) => setField("email", e.target.value)}
+                />
+              </FormField>
+            </div>
+            <div className="form-pair-row">
+              <FormField label={t("province")}>
+                <select
+                  value={String(form.provinceCode ?? "")}
+                  onChange={(e) => setField("provinceCode", e.target.value)}
+                >
+                  <option value="">{t("selectProvince")}</option>
+                  {PROVINCES.map((p) => (
+                    <option key={p.code} value={p.code}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+              </FormField>
+              {path === "quick" ? (
                 <FormField label={t("position")}>
                   <input
                     value={String(form.positionTitle ?? "")}
@@ -622,6 +626,12 @@ export function EmployeeWizardClient({ resumeId }: { resumeId?: string }) {
                     placeholder={t("defaultPosition")}
                   />
                 </FormField>
+              ) : (
+                <div />
+              )}
+            </div>
+            {path === "quick" ? (
+              <div className="form-pair-row">
                 <FormField label={t("hireDate")}>
                   <input
                     type="date"
@@ -629,7 +639,7 @@ export function EmployeeWizardClient({ resumeId }: { resumeId?: string }) {
                     onChange={(e) => setField("hireDate", e.target.value)}
                   />
                 </FormField>
-              </>
+              </div>
             ) : null}
           </div>
         ) : null}

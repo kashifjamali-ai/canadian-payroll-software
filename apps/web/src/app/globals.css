@@ -684,6 +684,7 @@ a.payment-history-amount:hover {
   grid-template-rows: auto auto minmax(2.75rem, auto);
   gap: 0.3rem;
   align-content: start;
+  align-self: stretch;
   min-width: 0;
   font-size: 0.92rem;
 }
@@ -696,6 +697,11 @@ a.payment-history-amount:hover {
   min-width: 0;
 }
 
+/*
+ * Reserved help slot under every field. Use with .form-pair-row (or a 2-col
+ * grid) so the paired field keeps the same row height when only one side has
+ * hint/validation text.
+ */
 .form-field-help {
   display: grid;
   gap: 0.15rem;
@@ -709,22 +715,32 @@ a.payment-history-amount:hover {
   margin: 0;
 }
 
-/* Subgrid: paired FormFields share label/control/help row heights across columns. */
-.form-grid-compact > .form-field {
+/* Explicit pairs: each row is its own 2-col grid so columns can't drift. */
+.form-stack-pairs {
   display: grid;
-  grid-template-rows: subgrid;
-  grid-row: span 3;
-  gap: 0.3rem;
-  align-content: start;
-  min-width: 0;
+  gap: 0.45rem;
 }
 
-/* Plain labels: reserve a help track so 2-col rows stay roughly aligned. */
+.form-pair-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.45rem 0.85rem;
+  align-items: stretch;
+}
+
+@media (max-width: 720px) {
+  .form-pair-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Plain labels in compact grids: same reserved help track pattern. */
 .form-grid-compact > label:not(.form-field) {
   display: grid;
   grid-template-rows: auto auto minmax(2.75rem, auto);
   gap: 0.3rem;
   align-content: start;
+  align-self: stretch;
 }
 
 .stack {
