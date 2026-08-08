@@ -18,8 +18,8 @@ export function commissionRateAsPercentPoints(rate: number | null | undefined): 
 }
 
 /**
- * Gross commission for a period: commission % × sales/commissionable amount.
- * Base pay is not auto-added here — enter it as a separate income line if needed.
+ * Optional helper when a % × sales calculation is needed outside Enter Pay.
+ * Enter Pay uses flat Commission $ (see mockGrossPreview).
  */
 export function commissionEarnings(input: {
   commissionRate?: number | null;

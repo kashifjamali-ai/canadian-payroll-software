@@ -255,15 +255,11 @@ function formatRateCell(row: PayItem, locale: string) {
 
 function primaryFieldMeta(row: PayItem): {
   field: "regularHours" | "salaryPeriodAmount" | "miles" | "pieceUnits" | "commissionAmount";
-  labelKey:
-    | "regularHours"
-    | "salaryAmount"
-    | "miles"
-    | "pieceUnits"
-    | "commissionAmount"
-    | "salesAmount";
+  labelKey: "hours" | "salaryAmount" | "miles" | "pieceUnits" | "commissionFlat";
   step: number;
   value: number;
+  /** Salary has no quantity input — period pay is shown in Rate. */
+  hasQuantity: boolean;
 } {
   if (row.payType === "SALARY") {
     return {
@@ -271,10 +267,17 @@ function primaryFieldMeta(row: PayItem): {
       labelKey: "salaryAmount",
       step: 0.01,
       value: row.salaryPeriodAmount ?? 0,
+      hasQuantity: false,
     };
   }
   if (row.payType === "PER_MILE") {
-    return { field: "miles", labelKey: "miles", step: 0.1, value: row.miles ?? 0 };
+    return {
+      field: "miles",
+      labelKey: "miles",
+      step: 0.1,
+      value: row.miles ?? 0,
+      hasQuantity: true,
+    };
   }
   if (row.payType === "PIECEWORK") {
     return {
@@ -282,23 +285,31 @@ function primaryFieldMeta(row: PayItem): {
       labelKey: "pieceUnits",
       step: 0.1,
       value: row.pieceUnits ?? 0,
+      hasQuantity: true,
     };
   }
   if (row.payType === "COMMISSION") {
-    // Primary input = commissionable sales/amount; gross = rate% × amount (+ base).
+    // Flat Commission $ for the period; gross = that amount directly.
     return {
       field: "commissionAmount",
-      labelKey: "salesAmount",
+      labelKey: "commissionFlat",
       step: 0.01,
       value: row.commissionAmount || 0,
+      hasQuantity: true,
     };
   }
   return {
     field: "regularHours",
-    labelKey: "regularHours",
+    labelKey: "hours",
     step: 0.25,
     value: row.regularHours,
+    hasQuantity: true,
   };
+}
+
+/** Extra columns must not duplicate the row's own quantity field. */
+function isPrimaryQuantityColumn(row: PayItem, col: ColumnDef) {
+  return row.payType === "COMMISSION" && col.field === "commissionAmount";
 }
 
 function recomputeGross(row: PayItem) {
@@ -375,6 +386,9 @@ function columnsNeededFromItems(rows: PayItem[]) {
   const needed = new Set<string>();
   for (const row of rows) {
     for (const col of ADDABLE_COLUMNS) {
+      // Don't surface Commission as a global extra just because a COMMISSION
+      // employee's quantity field uses commissionAmount.
+      if (isPrimaryQuantityColumn(row, col)) continue;
       if (getColumnValue(row, col) > 0) needed.add(col.id);
     }
   }
@@ -411,7 +425,7 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
     payDate: "",
   });
   const [periodWarning, setPeriodWarning] = useState<string | null>(null);
-  const [attentionOpen, setAttentionOpen] = useState(false);
+  const [flagExpandedId, setFlagExpandedId] = useState<string | null>(null);
 
   function toInputDate(iso: string) {
     return iso.slice(0, 10);
@@ -1329,7 +1343,7 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
                     <tr>
                       <th>{t("colEmployee")}</th>
                       <th>{t("colRate")}</th>
-                      <th>{t("colPrimary")}</th>
+                      <th>{t("colQuantity")}</th>
                       {activeColumns.map((col) => (
                         <th key={col.id}>{t(col.labelKey)}</th>
                       ))}
@@ -1349,32 +1363,45 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
                           </td>
                           <td className="tabular">{formatRateCell(row, locale)}</td>
                           <td>
-                            <input
-                              type="number"
-                              min={0}
-                              step={primary.step}
-                              disabled={locked}
-                              aria-label={t(primary.labelKey)}
-                              value={primary.value}
-                              onChange={(e) => {
-                                const value = Number(e.target.value) || 0;
-                                patchItem(row.employeeId, { [primary.field]: value });
-                              }}
-                            />
+                            {primary.hasQuantity ? (
+                              <label className="payroll-qty-cell">
+                                <span className="payroll-qty-label muted">{t(primary.labelKey)}</span>
+                                <input
+                                  type="number"
+                                  min={0}
+                                  step={primary.step}
+                                  disabled={locked}
+                                  aria-label={`${row.name} ${t(primary.labelKey)}`}
+                                  value={primary.value}
+                                  onChange={(e) => {
+                                    const value = Number(e.target.value) || 0;
+                                    patchItem(row.employeeId, { [primary.field]: value });
+                                  }}
+                                />
+                              </label>
+                            ) : (
+                              <span className="muted" title={t("salaryAmount")}>
+                                —
+                              </span>
+                            )}
                           </td>
                           {activeColumns.map((col) => (
                             <td key={col.id}>
-                              <input
-                                type="number"
-                                min={0}
-                                step={col.isHours ? 0.25 : 0.01}
-                                disabled={locked}
-                                aria-label={`${row.name} ${t(col.labelKey)}`}
-                                value={getColumnValue(row, col)}
-                                onChange={(e) =>
-                                  patchColumn(row.employeeId, col, Number(e.target.value) || 0)
-                                }
-                              />
+                              {isPrimaryQuantityColumn(row, col) ? (
+                                <span className="muted">—</span>
+                              ) : (
+                                <input
+                                  type="number"
+                                  min={0}
+                                  step={col.isHours ? 0.25 : 0.01}
+                                  disabled={locked}
+                                  aria-label={`${row.name} ${t(col.labelKey)}`}
+                                  value={getColumnValue(row, col)}
+                                  onChange={(e) =>
+                                    patchColumn(row.employeeId, col, Number(e.target.value) || 0)
+                                  }
+                                />
+                              )}
                             </td>
                           ))}
                           <td className="tabular">{money(row.grossPreview ?? 0, locale)}</td>
@@ -1442,139 +1469,120 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
             </dl>
             <p className="field-hint">{t("estimateNote")}</p>
 
-            <div className="payroll-review-split">
-              <div className="table-wrap">
-                <table className="data-table data-table-compact">
-                  <thead>
-                    <tr>
-                      <th>{t("colEmployee")}</th>
-                      <th>{t("grossPay")}</th>
-                      <th>{t("netPay")}</th>
-                      <th>{t("colFlag")}</th>
-                      <th>{t("colDetails")}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {items.map((row) => {
-                      const statutory = mockStatutoryPreview(row.grossPreview ?? 0);
-                      const flagged = warnings.some((w) => w.employeeId === row.employeeId);
-                      const isExcluded = excluded.has(row.employeeId);
-                      return (
-                        <tr key={row.employeeId} data-excluded={isExcluded}>
-                          <td>
-                            {row.name}
-                            {isExcluded ? (
-                              <span className="badge neutral">{t("excluded")}</span>
-                            ) : null}
-                          </td>
-                          <td className="tabular">{money(statutory.grossPay, locale)}</td>
-                          <td className="tabular">{money(employeeNet(row), locale)}</td>
-                          <td>
-                            {flagged ? (
+            {attentionRows.length > 0 ? (
+              <p className="banner-warn payroll-attention-banner" role="status">
+                <span aria-hidden="true">⚠️ </span>
+                {t("attentionBanner", { count: attentionRows.length })}
+                {" — "}
+                <button
+                  type="button"
+                  className="button-link"
+                  onClick={() => {
+                    const first = attentionRows.find((r) => r.employeeId)?.employeeId;
+                    if (first) setFlagExpandedId(first);
+                  }}
+                >
+                  {t("attentionReview")}
+                </button>
+              </p>
+            ) : null}
+
+            <div className="table-wrap">
+              <table className="data-table data-table-compact">
+                <thead>
+                  <tr>
+                    <th>{t("colEmployee")}</th>
+                    <th>{t("grossPay")}</th>
+                    <th>{t("netPay")}</th>
+                    <th>{t("colFlag")}</th>
+                    <th>{t("colDetails")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {items.map((row) => {
+                    const statutory = mockStatutoryPreview(row.grossPreview ?? 0);
+                    const attention = attentionByEmployee.get(row.employeeId);
+                    const isExcluded = excluded.has(row.employeeId);
+                    const flagOpen = flagExpandedId === row.employeeId;
+                    return (
+                      <tr key={row.employeeId} data-excluded={isExcluded}>
+                        <td>
+                          {row.name}
+                          {isExcluded ? (
+                            <span className="badge neutral">{t("excluded")}</span>
+                          ) : null}
+                        </td>
+                        <td className="tabular">{money(statutory.grossPay, locale)}</td>
+                        <td className="tabular">{money(employeeNet(row), locale)}</td>
+                        <td>
+                          {attention ? (
+                            <div className="payroll-flag-cell">
                               <button
                                 type="button"
-                                className="button-link"
-                                disabled={locked || busy}
-                                onClick={() => {
-                                  const next = new Set(excluded);
-                                  if (next.has(row.employeeId)) next.delete(row.employeeId);
-                                  else next.add(row.employeeId);
-                                  void persistExclusions(next);
-                                }}
+                                className="payroll-flag-btn"
+                                title={attention.issues.join("; ")}
+                                aria-label={t("attentionFlagLabel", {
+                                  name: row.name,
+                                  issues: attention.issues.join("; "),
+                                })}
+                                aria-expanded={flagOpen}
+                                onClick={() =>
+                                  setFlagExpandedId((id) =>
+                                    id === row.employeeId ? null : row.employeeId,
+                                  )
+                                }
                               >
-                                {isExcluded ? t("includeEmployee") : t("excludeEmployee")}
+                                <span aria-hidden="true">⚠️</span>
                               </button>
-                            ) : (
-                              <span className="muted">—</span>
-                            )}
-                          </td>
-                          <td>
-                            <button
-                              type="button"
-                              className="button-secondary button-compact"
-                              onClick={() => setDetailsId(row.employeeId)}
-                            >
-                              {t("viewDetails")}
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-              <aside className="stack payroll-review-pane">
-                <h3>{t("warningsTitle")}</h3>
-                {attentionRows.length === 0 ? (
-                  <p className="muted">{t("noWarnings")}</p>
-                ) : (
-                  <div className="stack">
-                    <p>
-                      {t("attentionSummary", { count: attentionRows.length })}
-                    </p>
-                    <div className="inline-actions">
-                      <button
-                        type="button"
-                        className="button-secondary button-compact"
-                        onClick={() => setAttentionOpen((open) => !open)}
-                        aria-expanded={attentionOpen}
-                      >
-                        {attentionOpen ? t("attentionHide") : t("attentionReview")}
-                      </button>
-                    </div>
-                    {attentionOpen ? (
-                      <div className="table-wrap">
-                        <table className="data-table data-table-compact">
-                          <thead>
-                            <tr>
-                              <th>{t("colEmployee")}</th>
-                              <th>{t("attentionIssue")}</th>
-                              <th>{t("attentionFix")}</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {attentionRows.map((row) => (
-                              <tr key={row.employeeId || row.employeeName}>
-                                <td>{row.employeeName}</td>
-                                <td>{row.issues.join("; ")}</td>
-                                <td>
+                              {flagOpen ? (
+                                <div className="payroll-flag-detail" role="region">
+                                  <ul className="payroll-flag-issues">
+                                    {attention.issues.map((issue) => (
+                                      <li key={issue}>{issue}</li>
+                                    ))}
+                                  </ul>
                                   <div className="inline-actions">
-                                    {row.employeeId ? (
-                                      <>
-                                        <Link
-                                          href={`/employees/${row.employeeId}`}
-                                          className="button-link"
-                                        >
-                                          {t("attentionFixLink")}
-                                        </Link>
-                                        <button
-                                          type="button"
-                                          className="button-link"
-                                          disabled={locked || busy || excluded.has(row.employeeId)}
-                                          onClick={() => {
-                                            const next = new Set(excluded);
-                                            next.add(row.employeeId);
-                                            void persistExclusions(next);
-                                          }}
-                                        >
-                                          {t("excludeEmployee")}
-                                        </button>
-                                      </>
-                                    ) : (
-                                      <span className="muted">—</span>
-                                    )}
+                                    <Link
+                                      href={`/employees/${row.employeeId}`}
+                                      className="button-link"
+                                    >
+                                      {t("attentionFixLink")}
+                                    </Link>
+                                    <button
+                                      type="button"
+                                      className="button-link"
+                                      disabled={locked || busy}
+                                      onClick={() => {
+                                        const next = new Set(excluded);
+                                        if (next.has(row.employeeId)) next.delete(row.employeeId);
+                                        else next.add(row.employeeId);
+                                        void persistExclusions(next);
+                                      }}
+                                    >
+                                      {isExcluded ? t("includeEmployee") : t("excludeEmployee")}
+                                    </button>
                                   </div>
-                                </td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    ) : null}
-                  </div>
-                )}
-                <p className="field-hint">{t("excludeHint")}</p>
-              </aside>
+                                </div>
+                              ) : null}
+                            </div>
+                          ) : (
+                            <span className="muted">—</span>
+                          )}
+                        </td>
+                        <td>
+                          <button
+                            type="button"
+                            className="button-secondary button-compact"
+                            onClick={() => setDetailsId(row.employeeId)}
+                          >
+                            {t("viewDetails")}
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
           </div>
         ) : null}
@@ -1736,13 +1744,24 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
               </dd>
               <dt>{t("colRate")}</dt>
               <dd>{formatRateCell(detailsRow, locale)}</dd>
-              <dt>{t(primaryFieldMeta(detailsRow).labelKey)}</dt>
-              <dd>
-                {detailsRow.payType === "SALARY" || detailsRow.payType === "COMMISSION"
-                  ? money(primaryFieldMeta(detailsRow).value, locale)
-                  : primaryFieldMeta(detailsRow).value}
-              </dd>
-              {ADDABLE_COLUMNS.filter((c) => getColumnValue(detailsRow, c) > 0).flatMap((col) => [
+              {primaryFieldMeta(detailsRow).hasQuantity ? (
+                <>
+                  <dt>{t(primaryFieldMeta(detailsRow).labelKey)}</dt>
+                  <dd>
+                    {detailsRow.payType === "COMMISSION"
+                      ? money(primaryFieldMeta(detailsRow).value, locale)
+                      : primaryFieldMeta(detailsRow).value}
+                  </dd>
+                </>
+              ) : (
+                <>
+                  <dt>{t("salaryAmount")}</dt>
+                  <dd>{money(primaryFieldMeta(detailsRow).value, locale)}</dd>
+                </>
+              )}
+              {ADDABLE_COLUMNS.filter(
+                (c) => getColumnValue(detailsRow, c) > 0 && !isPrimaryQuantityColumn(detailsRow, c),
+              ).flatMap((col) => [
                 <dt key={`${col.id}-dt`}>{t(col.labelKey)}</dt>,
                 <dd key={`${col.id}-dd`}>
                   {col.isHours
