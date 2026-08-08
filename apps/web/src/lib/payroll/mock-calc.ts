@@ -3,6 +3,8 @@
  * Sprint 3 replaces this with the production Canadian payroll engine.
  */
 
+import { commissionEarnings } from "@/lib/payroll/commission";
+
 export function mockGrossPreview(input: {
   payType?: string | null;
   hourlyRate?: number | null;
@@ -13,7 +15,7 @@ export function mockGrossPreview(input: {
   miles?: number;
   salaryPeriodAmount?: number | null;
   basePayAmount?: number | null;
-  /** Reference commission % on the employee record (not used for Enter Pay gross). */
+  /** Commission % on the employee record (percent points or fraction). */
   commissionRate?: number | null;
   regularHours?: number;
   overtimeHours?: number;
@@ -22,8 +24,9 @@ export function mockGrossPreview(input: {
   sickHours?: number;
   bonusAmount?: number;
   /**
-   * For COMMISSION pay type: flat commission dollars for the period (gross = this amount).
-   * For other types: optional extra commission dollars from Add income.
+   * For COMMISSION pay type: sales / commissionable amount for the period
+   * (gross = base pay + rate % × this amount).
+   * For other types: optional extra flat commission dollars from Add income.
    */
   commissionAmount?: number;
   vacationPayout?: number;
@@ -65,8 +68,14 @@ export function mockGrossPreview(input: {
   } else if (payType === "PIECEWORK") {
     earnings = piece;
   } else if (payType === "COMMISSION") {
-    // Enter Pay quantity is flat Commission $ — gross is that amount directly.
-    earnings = commission;
+    // Enter Pay quantity is sales amount; gross = base + rate % × sales.
+    const base = Number(input.basePayAmount || 0);
+    earnings =
+      base +
+      commissionEarnings({
+        commissionRate: input.commissionRate,
+        commissionableAmount: commission,
+      });
   } else {
     earnings =
       rate * regular +

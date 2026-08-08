@@ -18,8 +18,8 @@ export function commissionRateAsPercentPoints(rate: number | null | undefined): 
 }
 
 /**
- * Optional helper when a % × sales calculation is needed outside Enter Pay.
- * Enter Pay uses flat Commission $ (see mockGrossPreview).
+ * Commission earnings = rate % × sales / commissionable amount.
+ * Used by Enter Pay gross preview for COMMISSION employees.
  */
 export function commissionEarnings(input: {
   commissionRate?: number | null;
