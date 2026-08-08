@@ -426,6 +426,7 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
   });
   const [periodWarning, setPeriodWarning] = useState<string | null>(null);
   const [flagExpandedId, setFlagExpandedId] = useState<string | null>(null);
+  const [hoursWerePrefilled, setHoursWerePrefilled] = useState(false);
 
   function toInputDate(iso: string) {
     return iso.slice(0, 10);
@@ -448,15 +449,29 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
       });
     }
     if (data.wizard.changeRequestNote) setChangeNote(data.wizard.changeRequestNote);
+    let prefilledHours = false;
     const rows = (data.items || []).map((row) => {
+      let regularHours = Number(row.regularHours || 0);
+      // Prefill hourly defaults so beginners aren't staring at zeros.
+      if (
+        row.payType === "HOURLY" &&
+        regularHours <= 0 &&
+        row.defaultRegularHours != null &&
+        Number(row.defaultRegularHours) > 0
+      ) {
+        regularHours = Number(row.defaultRegularHours);
+        prefilledHours = true;
+      }
       const normalized: PayItem = {
         ...row,
+        regularHours,
         lineItems: Array.isArray(row.lineItems) ? row.lineItems : [],
         grossPreview: 0,
       };
       normalized.grossPreview = recomputeGross(normalized);
       return normalized;
     });
+    setHoursWerePrefilled(prefilledHours);
     setItems(rows);
     setVisibleColumns((prev) => {
       const next = new Set(prev);
@@ -996,6 +1011,9 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
     }
   }
   const attentionRows = Array.from(attentionByEmployee.values());
+  const reviewReadyCount = includedItems.filter(
+    (row) => (row.grossPreview ?? recomputeGross(row)) > 0,
+  ).length;
 
   return (
     <section className="stack payroll-wizard">
@@ -1040,6 +1058,11 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
             );
           })}
         </ol>
+        {!finished ? (
+          <p className="muted payroll-wizard-now">
+            {t(`stepNow.${PAYROLL_WIZARD_STEPS[step - 1]}` as "stepNow.enter")}
+          </p>
+        ) : null}
       </div>
 
       {message ? (
@@ -1413,6 +1436,9 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
               </div>
             )}
             <p className="field-hint">{t("enterSimpleHint")}</p>
+            {hoursWerePrefilled ? (
+              <p className="field-hint">{t("hoursPrefillNote")}</p>
+            ) : null}
           </div>
         ) : null}
 
@@ -1420,6 +1446,22 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
           <div className="stack">
             <h2>{t("reviewTitle")}</h2>
             <p className="muted">{t("reviewHelp")}</p>
+            <p
+              className={
+                reviewReadyCount === includedItems.length && includedItems.length > 0
+                  ? "banner-ok"
+                  : "banner-warn"
+              }
+              role="status"
+            >
+              {t("reviewConfidence", {
+                ready: reviewReadyCount,
+                total: includedItems.length,
+              })}{" "}
+              {reviewReadyCount === includedItems.length && includedItems.length > 0
+                ? t("reviewConfidenceReady")
+                : t("reviewConfidenceNeedsWork")}
+            </p>
             {payload.wizard.changeRequestNote ? (
               <p className="banner-warn" role="status">
                 {t("changeRequestBanner", { note: payload.wizard.changeRequestNote })}

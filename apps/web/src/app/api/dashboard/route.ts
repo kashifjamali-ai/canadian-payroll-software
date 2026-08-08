@@ -240,7 +240,7 @@ export async function GET() {
   ) {
     outstandingTasks.push({
       id: "open-payroll",
-      label: `Open payroll (${latestPayRun.payPeriod.label})`,
+      label: `Continue payroll (${latestPayRun.payPeriod.label})`,
       href: "/payroll",
     });
   }
@@ -271,6 +271,8 @@ export async function GET() {
     payrollStatus: latestPayRun?.status ?? null,
     payrollDomainStatus: latestPayRun ? toDomainPayRunStatus(latestPayRun.status).status : null,
     payrollStep: latestPayRun ? customerStepFromStatus(latestPayRun.status) : null,
+    /** Guided wizard step (1–5) for deep-linking “Run payroll” from the dashboard. */
+    payrollWizardStep: latestPayRun?.wizardStep ?? null,
     currentPayRunLocked: latestPayRun
       ? ["APPROVED", "COMPLETED", "VOIDED", "REVERSED"].includes(
           toDomainPayRunStatus(latestPayRun.status).status,
