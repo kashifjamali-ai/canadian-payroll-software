@@ -50,12 +50,22 @@ function formatDate(iso: string, locale: string) {
   });
 }
 
-function displayRate(row: HistoryItem) {
-  if (row.payType === "SALARY") return row.salaryAmount || 0;
-  if (row.payType === "PER_MILE") return row.perMileRate || 0;
-  if (row.payType === "PIECEWORK") return row.pieceRate || 0;
-  if (row.payType === "COMMISSION") return row.commissionRate || 0;
-  return row.hourlyRate || 0;
+function displayRate(row: HistoryItem, locale: string) {
+  if (row.payType === "COMMISSION") {
+    const n = Number(row.commissionRate || 0);
+    if (n <= 0) return "—";
+    const pct = n > 1 ? n : Math.round(n * 10000) / 100;
+    return `${pct}%`;
+  }
+  const value =
+    row.payType === "SALARY"
+      ? row.salaryAmount || 0
+      : row.payType === "PER_MILE"
+        ? row.perMileRate || 0
+        : row.payType === "PIECEWORK"
+          ? row.pieceRate || 0
+          : row.hourlyRate || 0;
+  return money(value, locale);
 }
 
 function primaryValue(row: HistoryItem) {
@@ -185,7 +195,7 @@ export function PayrollHistoryDetailClient({
                     <tr key={row.employeeId}>
                       <td>{row.name}</td>
                       <td>{payTypeLabel(row.payType)}</td>
-                      <td className="tabular">{money(displayRate(row), locale)}</td>
+                      <td className="tabular">{displayRate(row, locale)}</td>
                       <td className="tabular">
                         {row.payType === "SALARY" || row.payType === "COMMISSION"
                           ? money(primaryValue(row), locale)
