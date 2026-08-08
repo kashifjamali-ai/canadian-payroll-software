@@ -1,8 +1,10 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type RefObject } from "react";
 import { useTranslations } from "next-intl";
+import { Link } from "@/i18n/navigation";
 import { EmptyState } from "@/components/ui/empty-state";
+import { Popover } from "@/components/ui/popover";
 import { PageHeader } from "@/components/shell/page-header";
 import { StatusBadge } from "@/components/shell/status-badge";
 import { apiFetch } from "@/lib/auth/fetch";
@@ -14,21 +16,100 @@ type Contractor = {
   legalName: string;
   operatingName: string | null;
   email: string | null;
+  phone?: string | null;
   businessNumber: string | null;
+  sinLast3?: string | null;
+  addressLine1?: string | null;
+  city?: string | null;
+  provinceCode?: string | null;
+  postalCode?: string | null;
   paymentTerms: string | null;
   defaultRate: number | null;
   rateUnit: string | null;
+  gstHstRegistered?: boolean;
+  gstHstNumber?: string | null;
   status: string;
 };
 
-type Payment = {
-  id: string;
-  paidOn: string;
-  amount: number;
-  description: string | null;
-  invoiceRef: string | null;
-  taxYear: number;
-};
+function ContractorRowActions({
+  contractor,
+  onEdit,
+  onStatus,
+}: {
+  contractor: Contractor;
+  onEdit: (c: Contractor) => void;
+  onStatus: (id: string, action: "activate" | "deactivate") => void;
+}) {
+  const t = useTranslations("contractors");
+  const [open, setOpen] = useState(false);
+
+  return (
+    <div className="table-actions">
+      <Link
+        href={`/contractors/${contractor.id}/pay`}
+        className="button-secondary button-compact"
+      >
+        {t("recordPayment")}
+      </Link>
+      <Popover
+        open={open}
+        onOpenChange={setOpen}
+        align="end"
+        role="menu"
+        className="actions-menu"
+        trigger={({ ref, open: isOpen, toggle }) => (
+          <button
+            ref={ref as RefObject<HTMLButtonElement>}
+            type="button"
+            className="button-secondary button-compact"
+            aria-haspopup="menu"
+            aria-expanded={isOpen}
+            onClick={toggle}
+          >
+            {t("actionsMenu")}
+          </button>
+        )}
+      >
+        <button
+          type="button"
+          className="actions-menu-item"
+          role="menuitem"
+          onClick={() => {
+            setOpen(false);
+            onEdit(contractor);
+          }}
+        >
+          {t("edit")}
+        </button>
+        {contractor.status === "ACTIVE" ? (
+          <button
+            type="button"
+            className="actions-menu-item"
+            role="menuitem"
+            onClick={() => {
+              setOpen(false);
+              onStatus(contractor.id, "deactivate");
+            }}
+          >
+            {t("deactivate")}
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="actions-menu-item"
+            role="menuitem"
+            onClick={() => {
+              setOpen(false);
+              onStatus(contractor.id, "activate");
+            }}
+          >
+            {t("activate")}
+          </button>
+        )}
+      </Popover>
+    </div>
+  );
+}
 
 type WizardForm = {
   legalName: string;
@@ -74,13 +155,10 @@ export function ContractorsClient({ locale }: { locale: string }) {
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState<string | null>(null);
   const [wizardOpen, setWizardOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [step, setStep] = useState(0);
   const [form, setForm] = useState<WizardForm>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [payments, setPayments] = useState<Payment[]>([]);
-  const [payAmount, setPayAmount] = useState("");
-  const [payDesc, setPayDesc] = useState("");
 
   const load = useCallback(() => {
     setLoading(true);
@@ -94,29 +172,54 @@ export function ContractorsClient({ locale }: { locale: string }) {
     load();
   }, [load]);
 
-  useEffect(() => {
-    if (!selectedId) {
-      setPayments([]);
-      return;
-    }
-    fetch(`/api/contractors/${selectedId}/payments`)
-      .then((r) => r.json())
-      .then((data) => setPayments(data.payments || []));
-  }, [selectedId]);
-
   function setField<K extends keyof WizardForm>(key: K, value: WizardForm[K]) {
     setForm((prev) => ({ ...prev, [key]: value }));
   }
 
   function openWizard() {
+    setEditingId(null);
     setForm(EMPTY_FORM);
     setStep(0);
     setWizardOpen(true);
     setMessage(null);
   }
 
+  async function openEditWizard(contractor: Contractor) {
+    setMessage(null);
+    setSaving(true);
+    const res = await fetch(`/api/contractors/${contractor.id}`);
+    const data = await res.json().catch(() => ({}));
+    setSaving(false);
+    if (!res.ok || !data.contractor) {
+      setMessage(data.error || t("notFound"));
+      return;
+    }
+    const c = data.contractor as Contractor;
+    setEditingId(c.id);
+    setForm({
+      legalName: c.legalName || "",
+      operatingName: c.operatingName || "",
+      email: c.email || "",
+      phone: c.phone || "",
+      addressLine1: c.addressLine1 || "",
+      city: c.city || "",
+      provinceCode: c.provinceCode || "SK",
+      postalCode: c.postalCode || "",
+      businessNumber: c.businessNumber || "",
+      sinLast3: c.sinLast3 || "",
+      gstHstRegistered: Boolean(c.gstHstRegistered),
+      gstHstNumber: c.gstHstNumber || "",
+      rateUnit: c.rateUnit || "FIXED_FEE",
+      defaultRate: c.defaultRate != null ? String(c.defaultRate) : "",
+      paymentTerms: c.paymentTerms || "NET_30",
+    });
+    setStep(0);
+    setWizardOpen(true);
+  }
+
   function closeWizard() {
     setWizardOpen(false);
+    setEditingId(null);
     setStep(0);
     setForm(EMPTY_FORM);
   }
@@ -130,68 +233,68 @@ export function ContractorsClient({ locale }: { locale: string }) {
     return true;
   }
 
+  function payloadFromForm() {
+    return {
+      legalName: form.legalName.trim(),
+      operatingName: form.operatingName.trim() || null,
+      email: form.email.trim() || null,
+      phone: form.phone.trim() || null,
+      addressLine1: form.addressLine1.trim() || null,
+      city: form.city.trim() || null,
+      provinceCode: form.provinceCode || null,
+      postalCode: form.postalCode.trim() || null,
+      businessNumber: form.businessNumber.trim() || null,
+      sinLast3: form.sinLast3.trim() || null,
+      gstHstRegistered: form.gstHstRegistered,
+      gstHstNumber: form.gstHstRegistered ? form.gstHstNumber.trim() || null : null,
+      rateUnit: form.rateUnit || null,
+      defaultRate: form.defaultRate ? Number(form.defaultRate) : null,
+      paymentTerms: form.paymentTerms || null,
+    };
+  }
+
   async function saveContractor() {
     setSaving(true);
     setMessage(null);
-    const res = await apiFetch("/api/contractors", {
-      method: "POST",
-      body: JSON.stringify({
-        legalName: form.legalName.trim(),
-        operatingName: form.operatingName.trim() || null,
-        email: form.email.trim() || null,
-        phone: form.phone.trim() || null,
-        addressLine1: form.addressLine1.trim() || null,
-        city: form.city.trim() || null,
-        provinceCode: form.provinceCode || null,
-        postalCode: form.postalCode.trim() || null,
-        businessNumber: form.businessNumber.trim() || null,
-        sinLast3: form.sinLast3.trim() || null,
-        gstHstRegistered: form.gstHstRegistered,
-        gstHstNumber: form.gstHstRegistered ? form.gstHstNumber.trim() || null : null,
-        rateUnit: form.rateUnit || null,
-        defaultRate: form.defaultRate ? Number(form.defaultRate) : null,
-        paymentTerms: form.paymentTerms || null,
-      }),
-    });
+    const res = editingId
+      ? await apiFetch(`/api/contractors/${editingId}`, {
+          method: "PATCH",
+          body: JSON.stringify(payloadFromForm()),
+        })
+      : await apiFetch("/api/contractors", {
+          method: "POST",
+          body: JSON.stringify(payloadFromForm()),
+        });
     const data = await res.json().catch(() => ({}));
     setSaving(false);
     if (!res.ok) {
-      setMessage(data.error || t("createFailed"));
+      setMessage(data.error || (editingId ? t("updateFailed") : t("createFailed")));
       return;
     }
-    setMessage(t("created"));
+    setMessage(editingId ? t("updated") : t("created"));
     closeWizard();
     load();
   }
 
-  async function addPayment(e: FormEvent) {
-    e.preventDefault();
-    if (!selectedId) return;
+  async function statusAction(id: string, action: "activate" | "deactivate") {
     setMessage(null);
-    const res = await apiFetch(`/api/contractors/${selectedId}/payments`, {
+    const res = await apiFetch(`/api/contractors/${id}/status`, {
       method: "POST",
-      body: JSON.stringify({
-        paidOn: new Date().toISOString(),
-        amount: Number(payAmount),
-        description: payDesc || null,
-      }),
+      body: JSON.stringify({ action }),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      setMessage(data.error || t("paymentFailed"));
+      setMessage(data.error || t("statusFailed"));
       return;
     }
-    setPayAmount("");
-    setPayDesc("");
-    setMessage(t("paymentSaved"));
-    setPayments((prev) => [data.payment, ...prev]);
+    setMessage(action === "activate" ? t("activated") : t("deactivated"));
+    load();
   }
 
   const money = (n: number) =>
     new Intl.NumberFormat(locale, { style: "currency", currency: "CAD" }).format(n);
 
   const stepKey = WIZARD_STEPS[step]!;
-  const selected = contractors.find((c) => c.id === selectedId) || null;
 
   return (
     <div className="stack">
@@ -200,36 +303,65 @@ export function ContractorsClient({ locale }: { locale: string }) {
         subtitle={t("subtitle")}
         actions={
           !wizardOpen ? (
-            <button type="button" className="button-primary" onClick={openWizard}>
-              {t("addTitle")}
-            </button>
+            <div className="inline-actions">
+              <Link href="/contractors/payments?batch=1" className="button-primary">
+                {t("batchPayTitle")}
+              </Link>
+              <Link href="/contractors/payments" className="button-secondary">
+                {t("companyPaymentsTitle")}
+              </Link>
+              <button type="button" className="button-primary" onClick={openWizard}>
+                {t("addTitle")}
+              </button>
+            </div>
           ) : null
         }
       />
       {message ? <p className="form-message">{message}</p> : null}
 
       {wizardOpen ? (
-        <section className="card stack">
+        <section className="card stack contractor-wizard">
           <div className="page-header" style={{ marginBottom: 0 }}>
             <div>
-              <h2>{t("addTitle")}</h2>
+              <h2>{editingId ? t("editTitle") : t("addTitle")}</h2>
               <p className="muted">
-                {t("stepOf", { current: step + 1, total: WIZARD_STEPS.length })}: {t(`steps.${stepKey}`)}
+                {t("stepOf", { current: step + 1, total: WIZARD_STEPS.length })}:{" "}
+                {t(`steps.${stepKey}`)}
               </p>
             </div>
             <button type="button" className="button-link" onClick={closeWizard}>
               {t("cancelWizard")}
             </button>
           </div>
-          <div className="wizard-progress" aria-hidden>
-            <div
-              className="wizard-progress-fill"
-              style={{ width: `${((step + 1) / WIZARD_STEPS.length) * 100}%` }}
-            />
-          </div>
+
+          <ol
+            className="payroll-wizard-stepper payroll-wizard-stepper-line contractor-wizard-stepper"
+            aria-label={t("addTitle")}
+          >
+            {WIZARD_STEPS.map((key, idx) => {
+              const done = idx < step;
+              const active = idx === step;
+              return (
+                <li key={key} data-active={active} data-done={done}>
+                  <button
+                    type="button"
+                    className="payroll-wizard-step-btn"
+                    disabled={idx > step || saving}
+                    onClick={() => setStep(idx)}
+                    aria-current={active ? "step" : undefined}
+                  >
+                    <span className="payroll-wizard-marker" aria-hidden>
+                      {done ? "✓" : idx + 1}
+                    </span>
+                    <span className="payroll-wizard-step-label">{t(`steps.${key}`)}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
 
           {step === 0 ? (
-            <div className="form-grid form-grid-compact">
+            <div className="form-grid form-grid-compact contractor-wizard-form">
               <label>
                 {t("legalName")}
                 <input
@@ -268,30 +400,32 @@ export function ContractorsClient({ locale }: { locale: string }) {
                   onChange={(e) => setField("addressLine1", e.target.value)}
                 />
               </label>
-              <label>
-                {t("city")}
-                <input value={form.city} onChange={(e) => setField("city", e.target.value)} />
-              </label>
-              <label>
-                {t("province")}
-                <select
-                  value={form.provinceCode}
-                  onChange={(e) => setField("provinceCode", e.target.value)}
-                >
-                  {PROVINCES.map((p) => (
-                    <option key={p.code} value={p.code}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                {t("postalCode")}
-                <input
-                  value={form.postalCode}
-                  onChange={(e) => setField("postalCode", e.target.value)}
-                />
-              </label>
+              <div className="form-grid-full contractor-address-row">
+                <label>
+                  {t("city")}
+                  <input value={form.city} onChange={(e) => setField("city", e.target.value)} />
+                </label>
+                <label>
+                  {t("province")}
+                  <select
+                    value={form.provinceCode}
+                    onChange={(e) => setField("provinceCode", e.target.value)}
+                  >
+                    {PROVINCES.map((p) => (
+                      <option key={p.code} value={p.code}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  {t("postalCode")}
+                  <input
+                    value={form.postalCode}
+                    onChange={(e) => setField("postalCode", e.target.value)}
+                  />
+                </label>
+              </div>
             </div>
           ) : null}
 
@@ -408,7 +542,7 @@ export function ContractorsClient({ locale }: { locale: string }) {
             </dl>
           ) : null}
 
-          <div className="wizard-actions">
+          <div className="wizard-actions contractor-wizard-actions">
             <button
               type="button"
               className="button-secondary"
@@ -421,7 +555,7 @@ export function ContractorsClient({ locale }: { locale: string }) {
               <button
                 type="button"
                 className="button-primary"
-                disabled={!canContinue()}
+                disabled={!canContinue() || saving}
                 onClick={() => setStep((s) => Math.min(WIZARD_STEPS.length - 1, s + 1))}
               >
                 {t("next")}
@@ -433,7 +567,7 @@ export function ContractorsClient({ locale }: { locale: string }) {
                 disabled={saving || !canContinue()}
                 onClick={() => void saveContractor()}
               >
-                {t("saveContractor")}
+                {editingId ? t("saveChanges") : t("saveContractor")}
               </button>
             )}
           </div>
@@ -461,7 +595,7 @@ export function ContractorsClient({ locale }: { locale: string }) {
               </thead>
               <tbody>
                 {contractors.map((c) => (
-                  <tr key={c.id} data-selected={selectedId === c.id ? "true" : "false"}>
+                  <tr key={c.id}>
                     <td>{c.contractorNumber}</td>
                     <td>{c.legalName}</td>
                     <td>{c.businessNumber || "—"}</td>
@@ -473,13 +607,11 @@ export function ContractorsClient({ locale }: { locale: string }) {
                       />
                     </td>
                     <td>
-                      <button
-                        type="button"
-                        className="button-link"
-                        onClick={() => setSelectedId(c.id)}
-                      >
-                        {t("recordPayment")}
-                      </button>
+                      <ContractorRowActions
+                        contractor={c}
+                        onEdit={(row) => void openEditWizard(row)}
+                        onStatus={(id, action) => void statusAction(id, action)}
+                      />
                     </td>
                   </tr>
                 ))}
@@ -488,63 +620,6 @@ export function ContractorsClient({ locale }: { locale: string }) {
           </div>
         )}
       </section>
-
-      {selectedId && selected ? (
-        <section className="card stack">
-          <div className="page-header" style={{ marginBottom: 0 }}>
-            <div>
-              <h2>{t("paymentsTitle")}</h2>
-              <p className="muted">
-                {selected.legalName} · {t("paymentsHelp")}
-              </p>
-            </div>
-            <button type="button" className="button-link" onClick={() => setSelectedId(null)}>
-              {t("closePayments")}
-            </button>
-          </div>
-          <form className="form-grid form-grid-compact" onSubmit={addPayment}>
-            <label>
-              {t("amount")}
-              <input
-                type="number"
-                min="0.01"
-                step="0.01"
-                value={payAmount}
-                onChange={(e) => setPayAmount(e.target.value)}
-                required
-              />
-            </label>
-            <label>
-              {t("description")}
-              <input value={payDesc} onChange={(e) => setPayDesc(e.target.value)} />
-            </label>
-            <div className="form-grid-full">
-              <button type="submit" className="button-primary">
-                {t("savePayment")}
-              </button>
-            </div>
-          </form>
-          {payments.length === 0 ? (
-            <p className="muted">{t("noPayments")}</p>
-          ) : (
-            <ul className="timeline">
-              {payments.map((p) => (
-                <li key={p.id} className="timeline-item">
-                  <span className="timeline-dot" aria-hidden />
-                  <div>
-                    <strong>{money(p.amount)}</strong>
-                    <p className="timeline-meta muted">
-                      {new Date(p.paidOn).toLocaleDateString(locale)}
-                      {p.description ? ` · ${p.description}` : ""}
-                      {` · ${t("taxYear")} ${p.taxYear}`}
-                    </p>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      ) : null}
     </div>
   );
 }

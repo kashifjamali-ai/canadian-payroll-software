@@ -28,6 +28,10 @@ import {
   type PayrollWizardState,
 } from "@/lib/payroll/wizard-state";
 import { remittanceDueDate, remittanceRuleLabelKey } from "@/lib/payroll/remittance-due";
+import {
+  addCurrentPeriodToYtd,
+  estimateYtdForEmployees,
+} from "@/lib/payroll/ytd-estimates";
 import { isPayrollFrequency } from "@/lib/payroll-options";
 import { prisma } from "@/lib/prisma";
 
@@ -107,6 +111,94 @@ async function loadEmployees(companyId: string, payGroupId: string | null) {
   });
 }
 
+/** Workforce people who look like they belong in payroll, with why they're out of this run. */
+async function loadPayrollEligibility(companyId: string, payGroupId: string | null) {
+  const { buildEmployeeMissingChecklist } = await import(
+    "@/lib/employees/missing-checklist"
+  );
+  const people = await prisma.employee.findMany({
+    where: {
+      companyId,
+      status: { notIn: [EmployeeStatus.TERMINATED, EmployeeStatus.INACTIVE] },
+    },
+    orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
+    include: {
+      payGroup: { select: { id: true, name: true } },
+      banking: true,
+      taxProfile: true,
+    },
+  });
+
+  const included: Array<{ id: string; name: string }> = [];
+  const excluded: Array<{
+    id: string;
+    name: string;
+    reason: "draft" | "missing_pay_group" | "other_pay_group" | "payroll_inactive" | "not_active";
+    payGroupName?: string | null;
+    missingChecklist: ReturnType<typeof buildEmployeeMissingChecklist>;
+  }> = [];
+
+  for (const e of people) {
+    const name = `${e.firstName} ${e.lastName}`;
+    const missingChecklist = buildEmployeeMissingChecklist({
+      id: e.id,
+      isDraft: e.isDraft,
+      status: e.isDraft ? "DRAFT" : e.status,
+      payGroupId: e.payGroupId,
+      hireDate: e.hireDate,
+      positionTitle: e.positionTitle,
+      payType: e.payType,
+      hourlyRate: e.hourlyRate != null ? Number(e.hourlyRate) : null,
+      salaryAmount: e.salaryAmount != null ? Number(e.salaryAmount) : null,
+      commissionRate: e.commissionRate != null ? Number(e.commissionRate) : null,
+      perMileRate: e.perMileRate != null ? Number(e.perMileRate) : null,
+      pieceRate: e.pieceRate != null ? Number(e.pieceRate) : null,
+      sinLast3: e.sinLast3,
+      sinCiphertext: e.sinCiphertext,
+      vacationPercent: e.vacationPercent != null ? Number(e.vacationPercent) : null,
+      vacationPayMethod: e.vacationPayMethod,
+      banking: e.banking,
+      taxProfile: e.taxProfile,
+    });
+
+    if (e.isDraft || e.status === EmployeeStatus.DRAFT) {
+      excluded.push({ id: e.id, name, reason: "draft", missingChecklist });
+      continue;
+    }
+    if (!e.payrollActive) {
+      excluded.push({ id: e.id, name, reason: "payroll_inactive", missingChecklist });
+      continue;
+    }
+    if (e.status !== EmployeeStatus.ACTIVE) {
+      excluded.push({ id: e.id, name, reason: "not_active", missingChecklist });
+      continue;
+    }
+    if (!e.payGroupId) {
+      excluded.push({ id: e.id, name, reason: "missing_pay_group", missingChecklist });
+      continue;
+    }
+    if (payGroupId && e.payGroupId !== payGroupId) {
+      excluded.push({
+        id: e.id,
+        name,
+        reason: "other_pay_group",
+        payGroupName: e.payGroup?.name ?? null,
+        missingChecklist,
+      });
+      continue;
+    }
+    if (payGroupId) {
+      included.push({ id: e.id, name });
+    }
+  }
+
+  return {
+    includedCount: included.length,
+    activeCount: included.length + excluded.length,
+    excluded,
+  };
+}
+
 async function syncSelectedEmployees(
   payRunId: string,
   companyId: string,
@@ -156,7 +248,6 @@ async function syncSelectedEmployees(
   }
 
   for (const emp of employees) {
-    if (existingByEmployee.has(emp.id)) continue;
     const hours =
       emp.defaultRegularHours != null
         ? Number(emp.defaultRegularHours)
@@ -165,9 +256,31 @@ async function syncSelectedEmployees(
       emp.payType === "SALARY"
         ? salarySliceForFrequency(Number(emp.salaryAmount ?? 0), frequency)
         : null;
+    const hourlyRate = emp.hourlyRate != null ? Number(emp.hourlyRate) : null;
+    const existingId = existingByEmployee.get(emp.id);
+
+    // Always refresh compensation rates from the employee record so Enter Pay
+    // matches the Compensation tab (fixes stale PayrollItem.hourlyRate = 0).
+    if (existingId) {
+      await prisma.payrollItem.update({
+        where: { id: existingId },
+        data: {
+          payType: emp.payType,
+          hourlyRate,
+          salaryAmount: emp.salaryAmount,
+          pieceRate: emp.pieceRate,
+          salaryPeriodAmount:
+            emp.payType === "SALARY" ? salaryPeriodAmount : null,
+          // Clear stray commission leftovers on non-commission employees.
+          ...(emp.payType === "COMMISSION" ? {} : { commissionAmount: 0 }),
+        },
+      });
+      continue;
+    }
+
     const grossPreview = mockGrossPreview({
       payType: emp.payType,
-      hourlyRate: emp.hourlyRate ? Number(emp.hourlyRate) : 0,
+      hourlyRate: hourlyRate ?? 0,
       salaryAmount: emp.salaryAmount ? Number(emp.salaryAmount) : 0,
       perMileRate: emp.perMileRate ? Number(emp.perMileRate) : null,
       pieceRate: emp.pieceRate ? Number(emp.pieceRate) : 0,
@@ -181,11 +294,12 @@ async function syncSelectedEmployees(
         payRunId,
         employeeId: emp.id,
         payType: emp.payType,
-        hourlyRate: emp.hourlyRate,
+        hourlyRate,
         salaryAmount: emp.salaryAmount,
         pieceRate: emp.pieceRate,
         regularHours: emp.payType === "HOURLY" ? hours : 0,
         salaryPeriodAmount,
+        commissionAmount: 0,
         grossPreview,
       },
     });
@@ -271,10 +385,17 @@ async function buildWizardPayload(companyId: string) {
   }
 
   const employees = await loadEmployees(companyId, wizardState.payGroupId);
+  const eligibility = await loadPayrollEligibility(companyId, wizardState.payGroupId);
   const employeeIdSet = new Set(employees.map((e) => e.id));
   const items = await prisma.payrollItem.findMany({
     where: { payRunId: payRun.id },
-    include: { employee: true },
+    include: {
+      employee: {
+        include: {
+          vacationBalances: { orderBy: { calendarYear: "desc" }, take: 2 },
+        },
+      },
+    },
     orderBy: { employee: { lastName: "asc" } },
   });
   // Only surface items for the selected pay group.
@@ -327,6 +448,39 @@ async function buildWizardPayload(companyId: string) {
     employeeIds: selectedIds.filter((id) => !excludedIds.includes(id)),
   });
 
+  const calendarYear = payRun.payPeriod.payDate.getFullYear();
+  const priorYtd = await estimateYtdForEmployees({
+    companyId,
+    employeeIds: groupItems.map((item) => item.employeeId),
+    calendarYear,
+    excludePayRunId: payRun.id,
+  });
+  const ytdByEmployeeId: Record<
+    string,
+    { grossPay: number; cpp: number; ei: number; tax: number; netPay: number; calendarYear: number }
+  > = {};
+  for (const item of groupItems) {
+    const gross = Number(item.grossPreview || 0);
+    const statutory = mockStatutoryPreview(gross);
+    const deductions = Number(item.deductionAmount || 0);
+    const net = Math.max(0, statutory.netPay - deductions);
+    const prior = priorYtd.get(item.employeeId) || {
+      grossPay: 0,
+      cpp: 0,
+      ei: 0,
+      tax: 0,
+      netPay: 0,
+      calendarYear,
+    };
+    ytdByEmployeeId[item.employeeId] = addCurrentPeriodToYtd(prior, {
+      gross,
+      cpp: statutory.cpp,
+      ei: statutory.ei,
+      tax: statutory.tax,
+      net,
+    });
+  }
+
   return {
     payRun: serializePayRunContext({
       ...payRun,
@@ -364,13 +518,15 @@ async function buildWizardPayload(companyId: string) {
       id: e.id,
       name: `${e.firstName} ${e.lastName}`,
       payType: e.payType,
-      hourlyRate: e.hourlyRate ? Number(e.hourlyRate) : null,
-      salaryAmount: e.salaryAmount ? Number(e.salaryAmount) : null,
-      defaultRegularHours: e.defaultRegularHours ? Number(e.defaultRegularHours) : null,
+      hourlyRate: e.hourlyRate != null ? Number(e.hourlyRate) : null,
+      salaryAmount: e.salaryAmount != null ? Number(e.salaryAmount) : null,
+      defaultRegularHours: e.defaultRegularHours != null ? Number(e.defaultRegularHours) : null,
       paymentMethod: e.paymentMethod,
       payGroupId: e.payGroupId,
     })),
+    eligibility,
     items: groupItems.map(serializePayrollItem),
+    ytdByEmployeeId,
     totals: {
       ...totals,
       employeeCount: includedItems.length,

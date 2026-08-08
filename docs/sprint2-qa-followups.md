@@ -9,7 +9,7 @@
 3. `POST /api/payroll/hours` wiped scalar `commissionAmount` whenever `lineItems: []` was sent.
 4. Fixed “Hours / units” + “Commission” columns appeared together (Commission auto-surfaced from COMMISSION employees’ primary field), so Per Mile miles were ambiguous.
 
-Fixes: one dynamic Quantity column per pay type (Hours / Miles / Units / Commission $; Salary has none), `mockGrossPreview` PER_MILE = rate×miles and COMMISSION = flat Commission $, hours API merges scalar earnings with line items. Review “Needs attention” is a banner + Flag-column warning (side panel removed).
+Fixes: one dynamic Quantity column per pay type (Hours / Miles / Units / Sales amount; Salary has none), `mockGrossPreview` PER_MILE = rate×miles and COMMISSION = rate%×sales (+ optional base pay), hours API merges scalar earnings with line items. Review “Needs attention” is a banner + Flag-column warning (side panel removed).
 
 Automated coverage:
 
@@ -18,7 +18,7 @@ Automated coverage:
 - `compensation-overtime-multiplier-hourly`
 - `employee-wizard-salary` / `employee-wizard-per-mile` / `employee-wizard-commission`
 - `payroll-gross-per-mile-rate-times-miles`
-- `payroll-gross-commission-base-plus-amount`
+- `payroll-gross-commission-rate-times-sales`
 
 ## #24 Payroll History View
 
@@ -71,10 +71,19 @@ Keep Beta locale badges until the table above is driven near zero and re-tested 
 
 ## Reports taxonomy (#17) + Custom Report Builder (#19)
 
-- Reports home uses the approved taxonomy list; live: Pay Period register + PD7A.
+- Reports home uses the approved taxonomy list; each row navigates to a dedicated page (no bottom dump).
+- Live: Pay Period register (`/reports/pay-period`) + PD7A (`/reports/pd7a`).
 - Summary / detail / custom open `/reports/custom` (picker scope + approved column checkboxes + My reports).
 - T4A catalog entry links to Contractors first (not bolted onto Employee).
-- Audit remains a link to Company → Audit log only.
+- Audit remains a link to Company → Audit log only (single description line — no repeated expand panel).
+
+## Contractor payments vs Run Payroll
+
+See `docs/contractor-payments.md`. Payments stay on `ContractorPayment` with a dedicated `/contractors/[id]/pay` flow and dashboard **Pay Contractors** quick action. Shared UI building block: `RateQuantityAmount` (rate × quantity = amount).
+
+## Pay stub (Sprint 4 — not now)
+
+Target layout and section order are recorded in `docs/pay-stub-design-sprint4.md` with visual reference `docs/design/wagehub-paystub-reference.html`. Depends on the Sprint 3 calculation engine. Do not implement stub generation in Sprint 2.
 
 ## #21 Login centering
 

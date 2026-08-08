@@ -991,18 +991,21 @@ model Contractor {
 }
 
 model ContractorPayment {
-  id           String     @id @default(cuid())
-  companyId    String
-  contractorId String
-  taxYear      Int
-  paidOn       DateTime
-  amount       Decimal    @db.Decimal(14, 2)
-  description  String?
-  invoiceRef   String?
-  createdAt    DateTime   @default(now())
-  updatedAt    DateTime   @updatedAt
-  contractor   Contractor @relation(fields: [contractorId], references: [id], onDelete: Cascade)
+  id            String     @id @default(cuid())
+  companyId     String
+  contractorId  String
+  taxYear       Int
+  paidOn        DateTime
+  amount        Decimal    @db.Decimal(14, 2)
+  description   String?
+  invoiceRef    String?
+  /// Human-facing receipt id, e.g. RCT-000001 — distinct from internal cuid.
+  receiptNumber String?
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+  contractor    Contractor @relation(fields: [contractorId], references: [id], onDelete: Cascade)
 
+  @@unique([companyId, receiptNumber])
   @@index([companyId, taxYear])
   @@index([contractorId, paidOn])
 }

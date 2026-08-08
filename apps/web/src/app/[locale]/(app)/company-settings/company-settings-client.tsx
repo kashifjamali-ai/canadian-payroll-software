@@ -142,6 +142,7 @@ export function CompanySettingsClient({
   const [saving, setSaving] = useState(false);
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
   const [members, setMembers] = useState<CompanyMember[]>([]);
+  const [showUnitSuite, setShowUnitSuite] = useState(false);
 
   useEffect(() => {
     setTab(resolveTab(tabParam));
@@ -170,7 +171,11 @@ export function CompanySettingsClient({
   useEffect(() => {
     fetch("/api/companies/current")
       .then((r) => r.json())
-      .then((data) => setCompany(data.company || {}));
+      .then((data) => {
+        const next = data.company || {};
+        setCompany(next);
+        if (next.addressLine2) setShowUnitSuite(true);
+      });
     loadInvitations();
     loadMembers();
   }, [loadInvitations, loadMembers]);
@@ -207,9 +212,12 @@ export function CompanySettingsClient({
     setSaving(true);
     setMessage(null);
     setError(null);
+    // Payroll contact fields stay in the data model for advanced/firm use later;
+    // they are intentionally not surfaced or patched from the primary profile.
     const response = await apiFetch("/api/companies/current", {
       method: "PATCH",
       body: JSON.stringify({
+        legalName: company.legalName,
         operatingName: company.operatingName,
         addressLine1: company.addressLine1,
         addressLine2: company.addressLine2,
@@ -218,9 +226,6 @@ export function CompanySettingsClient({
         mainPhone: company.mainPhone,
         generalEmail: company.generalEmail,
         website: company.website,
-        payrollContactName: company.payrollContactName,
-        payrollContactEmail: company.payrollContactEmail,
-        payrollContactPhone: company.payrollContactPhone,
       }),
     });
     setSaving(false);
@@ -407,7 +412,16 @@ export function CompanySettingsClient({
         <form className="settings-compact stack" onSubmit={(e) => void saveProfile(e)}>
           <section className="card stack settings-compact-card">
             <h2>{t("tabs.profile")}</h2>
+            <p className="muted">{t("profileHelp")}</p>
             <div className="form-grid form-grid-compact">
+              <label>
+                {t("legalName")}
+                <input
+                  value={company.legalName || initial.legalName || ""}
+                  onChange={(e) => updateField("legalName", e.target.value)}
+                  required
+                />
+              </label>
               <label>
                 {t("operatingName")}
                 <input
@@ -415,44 +429,59 @@ export function CompanySettingsClient({
                   onChange={(e) => updateField("operatingName", e.target.value)}
                 />
               </label>
-              <label>
-                {t("province")}
-                <select value={company.provinceCode || initial.provinceCode} disabled>
-                  {PROVINCES.map((p) => (
-                    <option key={p.code} value={p.code}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
+              <label className="form-grid-full">
                 {tWizard("addressLine1")}
                 <input
                   value={company.addressLine1 || ""}
                   onChange={(e) => updateField("addressLine1", e.target.value)}
                 />
               </label>
-              <label>
-                {t("addressLine2")}
-                <input
-                  value={company.addressLine2 || ""}
-                  onChange={(e) => updateField("addressLine2", e.target.value)}
-                />
-              </label>
-              <label>
-                {tWizard("city")}
-                <input
-                  value={company.city || ""}
-                  onChange={(e) => updateField("city", e.target.value)}
-                />
-              </label>
-              <label>
-                {tWizard("postalCode")}
-                <input
-                  value={company.postalCode || ""}
-                  onChange={(e) => updateField("postalCode", e.target.value)}
-                />
-              </label>
+              {showUnitSuite ? (
+                <label className="form-grid-full company-unit-field">
+                  {t("unitSuite")}
+                  <input
+                    value={company.addressLine2 || ""}
+                    onChange={(e) => updateField("addressLine2", e.target.value)}
+                    placeholder={t("unitSuitePlaceholder")}
+                  />
+                </label>
+              ) : (
+                <div className="form-grid-full">
+                  <button
+                    type="button"
+                    className="button-link"
+                    onClick={() => setShowUnitSuite(true)}
+                  >
+                    {t("addUnitSuite")}
+                  </button>
+                </div>
+              )}
+              <div className="form-grid-full company-address-row" data-address-row="city-province-postal">
+                <label>
+                  {tWizard("city")}
+                  <input
+                    value={company.city || ""}
+                    onChange={(e) => updateField("city", e.target.value)}
+                  />
+                </label>
+                <label>
+                  {t("provinceShort")}
+                  <select value={company.provinceCode || initial.provinceCode} disabled>
+                    {PROVINCES.map((p) => (
+                      <option key={p.code} value={p.code}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  {tWizard("postalCode")}
+                  <input
+                    value={company.postalCode || ""}
+                    onChange={(e) => updateField("postalCode", e.target.value)}
+                  />
+                </label>
+              </div>
             </div>
           </section>
 
@@ -467,7 +496,7 @@ export function CompanySettingsClient({
                 />
               </label>
               <label>
-                {tWizard("generalEmail")}
+                {t("email")}
                 <input
                   type="email"
                   value={company.generalEmail || ""}
@@ -481,29 +510,8 @@ export function CompanySettingsClient({
                   onChange={(e) => updateField("website", e.target.value)}
                 />
               </label>
-              <label>
-                {tWizard("payrollContactName")}
-                <input
-                  value={company.payrollContactName || ""}
-                  onChange={(e) => updateField("payrollContactName", e.target.value)}
-                />
-              </label>
-              <label>
-                {tWizard("payrollContactEmail")}
-                <input
-                  type="email"
-                  value={company.payrollContactEmail || ""}
-                  onChange={(e) => updateField("payrollContactEmail", e.target.value)}
-                />
-              </label>
-              <label>
-                {t("payrollContactPhone")}
-                <input
-                  value={company.payrollContactPhone || ""}
-                  onChange={(e) => updateField("payrollContactPhone", e.target.value)}
-                />
-              </label>
             </div>
+            <p className="muted field-hint">{t("businessNumberOnTaxTab")}</p>
             <div className="settings-save-row">
               <button type="submit" className="button-primary" disabled={saving}>
                 {t("save")}

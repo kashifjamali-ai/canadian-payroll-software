@@ -32,6 +32,7 @@ export async function GET(_request: Request, context: RouteContext) {
       taxProfile: true,
       documents: { orderBy: { uploadedAt: "desc" } },
       notes: { orderBy: { createdAt: "desc" } },
+      vacationBalances: { orderBy: { calendarYear: "desc" } },
     },
   });
 
@@ -330,6 +331,7 @@ export async function PATCH(request: Request, context: RouteContext) {
       taxProfile: true,
       documents: { orderBy: { uploadedAt: "desc" } },
       notes: { orderBy: { createdAt: "desc" } },
+      vacationBalances: { orderBy: { calendarYear: "desc" } },
     },
   });
 

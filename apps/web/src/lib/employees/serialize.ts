@@ -8,6 +8,7 @@ import type {
   Employment,
 } from "@prisma/client";
 import { maskSin } from "@/lib/canada/sin";
+import { buildEmployeeMissingChecklist } from "@/lib/employees/missing-checklist";
 
 type EmployeeWithRelations = Employee & {
   employments?: Employment[];
@@ -16,9 +17,43 @@ type EmployeeWithRelations = Employee & {
   taxProfile?: EmployeeTaxProfile | null;
   documents?: EmployeeDocument[];
   notes?: EmployeeNote[];
+  vacationBalances?: Array<{
+    calendarYear: number;
+    accruedHours: unknown;
+    usedHours: unknown;
+  }>;
 };
 
-export function serializeEmployeeList(employee: Employee) {
+export function serializeEmployeeList(
+  employee: Employee & {
+    payGroup?: { id: string; name: string } | null;
+    banking?: EmployeeBanking | null;
+    taxProfile?: EmployeeTaxProfile | null;
+  },
+) {
+  // Drafts are drafts — never surface a contradictory ACTIVE badge beside isDraft.
+  const displayStatus = employee.isDraft ? "DRAFT" : employee.status;
+  const missingChecklist = buildEmployeeMissingChecklist({
+    id: employee.id,
+    isDraft: employee.isDraft,
+    status: displayStatus,
+    payGroupId: employee.payGroupId,
+    hireDate: employee.hireDate,
+    positionTitle: employee.positionTitle,
+    payType: employee.payType,
+    hourlyRate: employee.hourlyRate != null ? Number(employee.hourlyRate) : null,
+    salaryAmount: employee.salaryAmount != null ? Number(employee.salaryAmount) : null,
+    commissionRate: employee.commissionRate != null ? Number(employee.commissionRate) : null,
+    perMileRate: employee.perMileRate != null ? Number(employee.perMileRate) : null,
+    pieceRate: employee.pieceRate != null ? Number(employee.pieceRate) : null,
+    sinLast3: employee.sinLast3,
+    sinCiphertext: employee.sinCiphertext,
+    sinNeedsVerification: (employee as { sinNeedsVerification?: boolean }).sinNeedsVerification,
+    vacationPercent: employee.vacationPercent != null ? Number(employee.vacationPercent) : null,
+    vacationPayMethod: employee.vacationPayMethod,
+    banking: employee.banking,
+    taxProfile: employee.taxProfile,
+  });
   return {
     id: employee.id,
     employeeNumber: employee.employeeNumber,
@@ -26,7 +61,7 @@ export function serializeEmployeeList(employee: Employee) {
     lastName: employee.lastName,
     preferredName: employee.preferredName,
     name: `${employee.firstName} ${employee.lastName}`,
-    status: employee.status,
+    status: displayStatus,
     isDraft: employee.isDraft,
     positionTitle: employee.positionTitle,
     department: employee.department,
@@ -34,16 +69,42 @@ export function serializeEmployeeList(employee: Employee) {
     payType: employee.payType,
     hourlyRate: employee.hourlyRate ? Number(employee.hourlyRate) : null,
     salaryAmount: employee.salaryAmount ? Number(employee.salaryAmount) : null,
+    commissionRate: employee.commissionRate ? Number(employee.commissionRate) : null,
     perMileRate: employee.perMileRate ? Number(employee.perMileRate) : null,
     lastPayrollDate: employee.lastPayrollDate?.toISOString() ?? null,
     hireDate: employee.hireDate?.toISOString() ?? null,
     payrollActive: employee.payrollActive,
+    payGroupId: employee.payGroupId ?? null,
+    payGroupName: employee.payGroup?.name ?? null,
+    missingChecklist,
   };
 }
 
 export function serializeEmployeeDetail(employee: EmployeeWithRelations) {
   const currentEmployment =
     employee.employments?.find((e) => !e.effectiveTo) ?? employee.employments?.[0] ?? null;
+  const displayStatus = employee.isDraft ? "DRAFT" : employee.status;
+  const missingChecklist = buildEmployeeMissingChecklist({
+    id: employee.id,
+    isDraft: employee.isDraft,
+    status: displayStatus,
+    payGroupId: (employee as { payGroupId?: string | null }).payGroupId ?? null,
+    hireDate: employee.hireDate,
+    positionTitle: employee.positionTitle,
+    payType: employee.payType,
+    hourlyRate: employee.hourlyRate != null ? Number(employee.hourlyRate) : null,
+    salaryAmount: employee.salaryAmount != null ? Number(employee.salaryAmount) : null,
+    commissionRate: employee.commissionRate != null ? Number(employee.commissionRate) : null,
+    perMileRate: employee.perMileRate != null ? Number(employee.perMileRate) : null,
+    pieceRate: employee.pieceRate != null ? Number(employee.pieceRate) : null,
+    sinLast3: employee.sinLast3,
+    sinCiphertext: employee.sinCiphertext,
+    sinNeedsVerification: (employee as { sinNeedsVerification?: boolean }).sinNeedsVerification,
+    vacationPercent: employee.vacationPercent != null ? Number(employee.vacationPercent) : null,
+    vacationPayMethod: employee.vacationPayMethod,
+    banking: employee.banking,
+    taxProfile: employee.taxProfile,
+  });
 
   return {
     id: employee.id,
@@ -63,8 +124,9 @@ export function serializeEmployeeDetail(employee: EmployeeWithRelations) {
     city: employee.city,
     provinceCode: employee.provinceCode,
     postalCode: employee.postalCode,
-    status: employee.status,
+    status: displayStatus,
     isDraft: employee.isDraft,
+    missingChecklist,
     wizardStep: employee.wizardStep,
     positionTitle: employee.positionTitle,
     department: employee.department,
@@ -111,6 +173,19 @@ export function serializeEmployeeDetail(employee: EmployeeWithRelations) {
     vacationAccrualBasis: employee.vacationAccrualBasis,
     vacationAnniversaryDate: employee.vacationAnniversaryDate?.toISOString() ?? null,
     vacationCarryForward: employee.vacationCarryForward,
+    // Same field pay stubs will read for accrued vs paid-each-period presentation.
+    vacationAccruedBalanceHours: (() => {
+      const year = new Date().getFullYear();
+      const row =
+        employee.vacationBalances?.find((b) => b.calendarYear === year) ??
+        employee.vacationBalances?.[0];
+      if (row) {
+        return Math.max(0, Number(row.accruedHours || 0) - Number(row.usedHours || 0));
+      }
+      return employee.vacationOpeningBalance != null
+        ? Number(employee.vacationOpeningBalance)
+        : 0;
+    })(),
     earningComponents: (employee.earningComponents ?? []).map((c) => ({
       id: c.id,
       payType: c.payType,

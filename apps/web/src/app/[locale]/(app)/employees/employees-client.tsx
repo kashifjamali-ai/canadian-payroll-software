@@ -1,12 +1,16 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type RefObject } from "react";
 import { Link } from "@/i18n/navigation";
 import { EmptyState } from "@/components/ui/empty-state";
+import { Popover } from "@/components/ui/popover";
 import { apiFetch } from "@/lib/auth/fetch";
+import { commissionRateAsPercentPoints } from "@/lib/payroll/commission";
 import { PageHeader } from "@/components/shell/page-header";
 import { StatusBadge, toneForEmployeeStatus } from "@/components/shell/status-badge";
+
+type MissingItem = { code: string; labelKey: string; fixHref: string };
 
 type Employee = {
   id: string;
@@ -22,10 +26,14 @@ type Employee = {
   payType: string;
   hourlyRate: number | null;
   salaryAmount: number | null;
+  commissionRate: number | null;
   perMileRate: number | null;
   lastPayrollDate: string | null;
   hireDate: string | null;
   payrollActive: boolean;
+  payGroupId?: string | null;
+  payGroupName?: string | null;
+  missingChecklist?: MissingItem[];
 };
 
 function formatRate(emp: Employee, locale: string) {
@@ -36,6 +44,9 @@ function formatRate(emp: Employee, locale: string) {
   }
   if (emp.payType === "PER_MILE" && emp.perMileRate != null) {
     return `${new Intl.NumberFormat(locale, { style: "currency", currency: "CAD" }).format(emp.perMileRate)}/mi`;
+  }
+  if (emp.payType === "COMMISSION" && emp.commissionRate != null) {
+    return `${commissionRateAsPercentPoints(emp.commissionRate)}%`;
   }
   if (emp.hourlyRate != null) {
     return `${new Intl.NumberFormat(locale, { style: "currency", currency: "CAD" }).format(emp.hourlyRate)}/hr`;
@@ -52,108 +63,97 @@ function EmployeeRowActions({
 }) {
   const t = useTranslations("employees");
   const [open, setOpen] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    function onDocClick(e: MouseEvent) {
-      if (!menuRef.current?.contains(e.target as Node)) setOpen(false);
-    }
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") setOpen(false);
-    }
-    document.addEventListener("mousedown", onDocClick);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDocClick);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
 
   return (
     <td className="table-actions">
       <Link href={`/employees/${emp.id}`} className="button-link">
         {t("view")}
       </Link>
-      <div className="actions-menu-wrap" ref={menuRef}>
-        <button
-          type="button"
-          className="button-secondary button-compact"
-          aria-haspopup="menu"
-          aria-expanded={open}
-          onClick={() => setOpen((v) => !v)}
-        >
-          {t("actionsMenu")}
-        </button>
-        {open ? (
-          <div className="actions-menu card" role="menu">
-            {emp.isDraft ? (
-              <Link
-                href={`/employees/new?id=${emp.id}`}
-                className="actions-menu-item"
-                role="menuitem"
-                onClick={() => setOpen(false)}
-              >
-                {t("resumeDraft")}
-              </Link>
-            ) : (
-              <Link
-                href={`/employees/${emp.id}?edit=1`}
-                className="actions-menu-item"
-                role="menuitem"
-                onClick={() => setOpen(false)}
-              >
-                {t("edit")}
-              </Link>
-            )}
-            {emp.status !== "ACTIVE" && !emp.isDraft ? (
-              <button
-                type="button"
-                className="actions-menu-item"
-                role="menuitem"
-                onClick={() => {
-                  setOpen(false);
-                  onStatus(emp.id, "activate");
-                }}
-              >
-                {t("activate")}
-              </button>
-            ) : null}
-            {emp.status === "ACTIVE" ? (
-              <button
-                type="button"
-                className="actions-menu-item"
-                role="menuitem"
-                onClick={() => {
-                  setOpen(false);
-                  onStatus(emp.id, "deactivate");
-                }}
-              >
-                {t("deactivate")}
-              </button>
-            ) : null}
-            {emp.status !== "TERMINATED" && !emp.isDraft ? (
-              <button
-                type="button"
-                className="actions-menu-item"
-                role="menuitem"
-                onClick={() => {
-                  setOpen(false);
-                  onStatus(emp.id, "terminate");
-                }}
-              >
-                {t("terminate")}
-              </button>
-            ) : null}
-          </div>
+      <Popover
+        open={open}
+        onOpenChange={setOpen}
+        align="end"
+        role="menu"
+        className="actions-menu"
+        trigger={({ ref, open: isOpen, toggle }) => (
+          <button
+            ref={ref as RefObject<HTMLButtonElement>}
+            type="button"
+            className="button-secondary button-compact"
+            aria-haspopup="menu"
+            aria-expanded={isOpen}
+            onClick={toggle}
+          >
+            {t("actionsMenu")}
+          </button>
+        )}
+      >
+        {emp.isDraft ? (
+          <Link
+            href={`/employees/new?id=${emp.id}`}
+            className="actions-menu-item"
+            role="menuitem"
+            onClick={() => setOpen(false)}
+          >
+            {t("resumeDraft")}
+          </Link>
+        ) : (
+          <Link
+            href={`/employees/${emp.id}?edit=1`}
+            className="actions-menu-item"
+            role="menuitem"
+            onClick={() => setOpen(false)}
+          >
+            {t("edit")}
+          </Link>
+        )}
+        {emp.status !== "ACTIVE" && !emp.isDraft ? (
+          <button
+            type="button"
+            className="actions-menu-item"
+            role="menuitem"
+            onClick={() => {
+              setOpen(false);
+              onStatus(emp.id, "activate");
+            }}
+          >
+            {t("activate")}
+          </button>
         ) : null}
-      </div>
+        {emp.status === "ACTIVE" ? (
+          <button
+            type="button"
+            className="actions-menu-item"
+            role="menuitem"
+            onClick={() => {
+              setOpen(false);
+              onStatus(emp.id, "deactivate");
+            }}
+          >
+            {t("deactivate")}
+          </button>
+        ) : null}
+        {emp.status !== "TERMINATED" && !emp.isDraft ? (
+          <button
+            type="button"
+            className="actions-menu-item"
+            role="menuitem"
+            onClick={() => {
+              setOpen(false);
+              onStatus(emp.id, "terminate");
+            }}
+          >
+            {t("terminate")}
+          </button>
+        ) : null}
+      </Popover>
     </td>
   );
 }
 
 export function EmployeesClient({ locale }: { locale: string }) {
   const t = useTranslations("employees");
+  const tMissing = useTranslations("employees.missingChecklist");
   const tOptions = useTranslations("options");
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [loading, setLoading] = useState(true);
@@ -270,6 +270,7 @@ export function EmployeesClient({ locale }: { locale: string }) {
               <th className="col-optional">{t("colNumber")}</th>
               <th>{t("colName")}</th>
               <th>{t("colStatus")}</th>
+              <th>{t("colPayGroup")}</th>
               <th className="col-optional">{t("colPosition")}</th>
               <th className="col-optional">{t("colEmploymentType")}</th>
               <th className="col-optional">{t("colPayType")}</th>
@@ -284,7 +285,19 @@ export function EmployeesClient({ locale }: { locale: string }) {
                 <td className="col-optional">{emp.employeeNumber}</td>
                 <td>
                   <Link href={`/employees/${emp.id}`}>{emp.name}</Link>
-                  {emp.isDraft ? <StatusBadge label={t("draftBadge")} tone="neutral" /> : null}
+                  {emp.isDraft || emp.status === "DRAFT" ? (
+                    <div className="missing-checklist">
+                      <span className="muted">{t("missingPrefix")} </span>
+                      {(emp.missingChecklist || []).map((item, idx) => (
+                        <span key={item.code}>
+                          {idx > 0 ? ", " : null}
+                          <Link href={item.fixHref} className="button-link">
+                            {tMissing(item.labelKey)}
+                          </Link>
+                        </span>
+                      ))}
+                    </div>
+                  ) : null}
                 </td>
                 <td>
                   <StatusBadge
@@ -292,6 +305,7 @@ export function EmployeesClient({ locale }: { locale: string }) {
                     tone={toneForEmployeeStatus(emp.status)}
                   />
                 </td>
+                <td>{emp.payGroupName || t("payGroupNone")}</td>
                 <td className="col-optional">{emp.positionTitle ?? "—"}</td>
                 <td className="col-optional">
                   {tOptions(`employmentType.${emp.employmentType}`)}

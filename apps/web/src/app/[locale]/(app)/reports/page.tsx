@@ -9,5 +9,5 @@ export default async function ReportsPage({ params }: PageProps) {
   setRequestLocale(locale);
   await requireCompanyContext(locale);
 
-  return <ReportsClient locale={locale} />;
+  return <ReportsClient />;
 }

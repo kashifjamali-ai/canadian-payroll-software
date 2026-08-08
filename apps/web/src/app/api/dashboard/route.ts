@@ -8,6 +8,7 @@ import {
 } from "@prisma/client";
 import { jsonError, jsonOk } from "@/lib/api";
 import { getApiTenant, requirePermission } from "@/lib/api-tenant";
+import { mockStatutoryPreview } from "@/lib/payroll/mock-calc";
 import { toDomainPayRunStatus } from "@/lib/payroll/status";
 import { customerStepFromStatus } from "@/lib/payroll/workflow";
 import { prisma } from "@/lib/prisma";
@@ -247,6 +248,43 @@ export async function GET() {
 
   const nextPayDate = openPayPeriod?.payDate ?? latestPayRun?.payPeriod?.payDate ?? null;
 
+  // Same source of truth as /api/reports/remittance-summary (PD7A estimate).
+  // Only expose a dollar amount when that report would have data — never link to an empty report.
+  const remittancePayRun = await prisma.payRun.findFirst({
+    where: {
+      companyId,
+      status: {
+        in: [
+          PayRunStatus.APPROVED,
+          PayRunStatus.PROCESSING,
+          PayRunStatus.FINALIZED,
+          PayRunStatus.PAID,
+          PayRunStatus.REVIEW,
+        ],
+      },
+    },
+    orderBy: { updatedAt: "desc" },
+    include: { items: true, payPeriod: true },
+  });
+
+  let craRemittanceAmount: number | null = null;
+  let craRemittancePayRunId: string | null = null;
+  if (remittancePayRun && remittancePayRun.items.length > 0) {
+    const totalRemittance = remittancePayRun.items.reduce((sum, item) => {
+      const preview = mockStatutoryPreview(Number(item.grossPreview || 0));
+      return (
+        sum +
+        preview.cpp +
+        preview.cpp + // employer CPP ≈ employee (Sprint 2 display)
+        preview.ei +
+        preview.ei * 1.4 +
+        preview.tax
+      );
+    }, 0);
+    craRemittanceAmount = Math.round(totalRemittance * 100) / 100;
+    craRemittancePayRunId = remittancePayRun.id;
+  }
+
   return jsonOk({
     mode: OrganizationType.EMPLOYER,
     employeeCount,
@@ -260,8 +298,11 @@ export async function GET() {
       : null,
     payrollsThisYear,
     totalPayrollThisMonth,
+    /** @deprecated date ISO — prefer craRemittanceAmount for dashboard display. */
     craRemittanceDue: nextCraFiling?.dueDate?.toISOString() ?? null,
     craRemittanceDueDate: nextCraFiling?.dueDate?.toISOString() ?? null,
+    craRemittanceAmount,
+    craRemittancePayRunId,
     autoRunEnabled: Boolean(payrollFoundation?.autoRunEnabled),
     autoRunDaysBefore: payrollFoundation?.autoRunDaysBefore ?? 2,
     outstandingTasks,

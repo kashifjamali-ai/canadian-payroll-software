@@ -70,6 +70,15 @@ async function ensureDemoEmployee(companyId, input) {
 }
 
 async function ensureCompany(orgId, userId, legalName, operatingName, provinceCode, options = {}) {
+  const profile = {
+    operatingName,
+    provinceCode,
+    businessNumber: options.businessNumber ?? null,
+    addressLine1: options.addressLine1 ?? null,
+    addressLine2: options.addressLine2 ?? null,
+    city: options.city ?? null,
+    postalCode: options.postalCode ?? null,
+  };
   let company = await prisma.company.findFirst({
     where: { organizationId: orgId, legalName },
   });
@@ -78,8 +87,7 @@ async function ensureCompany(orgId, userId, legalName, operatingName, provinceCo
       data: {
         organizationId: orgId,
         legalName,
-        operatingName,
-        provinceCode,
+        ...profile,
         createdByUserId: userId,
         clientStatus: "ACTIVE",
         status: "ACTIVE",
@@ -92,6 +100,12 @@ async function ensureCompany(orgId, userId, legalName, operatingName, provinceCo
           },
         },
       },
+    });
+  } else if (options.seedLetterhead) {
+    // Keep demo letterhead complete for contractor receipts / pay stubs.
+    company = await prisma.company.update({
+      where: { id: company.id },
+      data: profile,
     });
   }
   await prisma.companyMembership.upsert({
@@ -186,6 +200,12 @@ async function seedUser(input) {
     createdCompanies.push(
       await ensureCompany(org.id, user.id, c.legalName, c.operatingName, c.provinceCode, {
         seedPayGroups: Boolean(c.seedPayGroups),
+        seedLetterhead: Boolean(c.seedLetterhead),
+        businessNumber: c.businessNumber,
+        addressLine1: c.addressLine1,
+        addressLine2: c.addressLine2,
+        city: c.city,
+        postalCode: c.postalCode,
       }),
     );
   }
@@ -225,6 +245,11 @@ async function main() {
         operatingName: "Prairie Demo",
         provinceCode: "SK",
         seedPayGroups: true,
+        seedLetterhead: true,
+        businessNumber: "123456789RC0001",
+        addressLine1: "123 Main Street",
+        city: "Saskatoon",
+        postalCode: "S7K 0A1",
       },
     ],
   });

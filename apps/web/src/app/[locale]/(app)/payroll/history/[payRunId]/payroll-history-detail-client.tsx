@@ -188,6 +188,7 @@ export function PayrollHistoryDetailClient({
                     <th>{t("colRate")}</th>
                     <th>{t("colPrimary")}</th>
                     <th>{t("colGrossDetail")}</th>
+                    <th>{t("colPayStub")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -202,6 +203,14 @@ export function PayrollHistoryDetailClient({
                           : primaryValue(row)}
                       </td>
                       <td className="tabular">{money(row.grossPreview, locale)}</td>
+                      <td>
+                        <Link
+                          href={`/payroll/history/${payRunId}/stubs/${row.employeeId}`}
+                          className="button-secondary button-compact"
+                        >
+                          {t("viewPayStub")}
+                        </Link>
+                      </td>
                     </tr>
                   ))}
                 </tbody>

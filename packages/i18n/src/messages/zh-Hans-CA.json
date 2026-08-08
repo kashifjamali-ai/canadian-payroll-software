@@ -215,6 +215,8 @@
     "addressLine2": "地址第二行",
     "website": "网站",
     "payrollContactPhone": "工资联系电话",
+    "profileHelp": "日常使用的核心身份信息。商业号码在税务账户中管理。",
+    "businessNumberOnTaxTab": "商业号码和 CRA 工资账户在「税务账户」中管理。",
     "logo": "公司标志",
     "logoNote": "标志上传即将可用。",
     "activity": "活动",
@@ -329,7 +331,12 @@
     "inviteAccess": "Invite a teammate or accountant",
     "inviteAccessNote": "Same invite form for team members and accountants — choose the role that fits.",
     "payCodeTax": "适用所得税",
-    "payCodeTaxShort": "税"
+    "payCodeTaxShort": "税",
+    "provinceShort": "省/地区",
+    "email": "电子邮件",
+    "unitSuite": "单元/套房",
+    "unitSuitePlaceholder": "例如 Suite 200",
+    "addUnitSuite": "添加单元/套房号"
   },
   "wizard": {
     "basics": "基本信息",
@@ -685,7 +692,8 @@
     "basePayAmount": "基本工资",
     "perMileRate": "每英里费率",
     "defaultRegularHours": "默认常规工时",
-    "commissionRateHint": "Enter percent points (e.g. 25 for 25%). Gross pay = rate % × sales amount entered in payroll."
+    "commissionRateHint": "Enter percent points (e.g. 25 for 25%). Gross pay = rate % × sales amount entered in payroll.",
+    "emergencySection": "紧急联系人"
   },
   "payrollWorkflow": {
     "title": "工资",
@@ -899,7 +907,12 @@
     "colPrimary": "工时 / 单位",
     "colRate": "费率",
     "colGrossDetail": "总额",
-    "noEmployees": "此工资单没有员工明细。"
+    "noEmployees": "此工资单没有员工明细。",
+    "correctedRunTitle": "创建更正的工资单？",
+    "correctedRunHelp": "工资单 {number} 已作废。使用相同的发薪组和员工开始新的运行以录入更正金额。",
+    "correctedRunAction": "创建更正运行",
+    "correctedRunDismiss": "暂不",
+    "correctedRunFailed": "无法启动更正工资单。请打开运行工资继续。"
   },
   "reports": {
     "title": "报表",
@@ -1002,6 +1015,7 @@
     "catalogHelp": "其他报表类型与 Sprint 3 占位项。",
     "openReport": "打开",
     "openContractors": "打开承包商",
+    "backToReports": "返回报表",
     "taxonomy": {
       "payPeriod": {
         "title": "按工资期报表",
@@ -1090,6 +1104,7 @@
     "quickActions": "快捷操作",
     "addEmployee": "添加员工",
     "runPayroll": "运行工资",
+    "payContractors": "支付承包商",
     "inviteClient": "邀请客户",
     "openClient": "打开客户",
     "createPayroll": "创建工资",
@@ -1393,7 +1408,7 @@
     "payrollNumber": "工资单编号",
     "backToDashboard": "返回仪表板",
     "enterHelpDated": "录入 {start} – {end} 的工资，支付日 {pay}。",
-    "enterSimpleHint": "每行只显示与该员工薪酬类型对应的一个数量字段（工时、英里、件数或佣金）。勾选后才会显示额外列。",
+    "enterSimpleHint": "每行只显示与该员工薪酬类型对应的一个数量字段（工时、英里、件数或销售额）。佣金总额 = 比例 % × 销售额。勾选后才会显示额外列。",
     "colRate": "费率",
     "addIncomeDeductions": "添加收入与扣除",
     "incomeTypes": "收入",
@@ -1455,7 +1470,7 @@
     "attentionIssue": "问题",
     "attentionFix": "处理",
     "attentionFixLink": "打开员工",
-    "salesAmount": "销售额"
+    "salesAmount": "销售额 $"
   },
   "common": {
     "close": "Close",
@@ -1468,6 +1483,17 @@
     "title": "承包商",
     "subtitle": "非雇员工资收款人——无 TD1/CPP/EI/休假。用于未来 T4A。",
     "addTitle": "添加承包商",
+    "editTitle": "编辑承包商",
+    "actionsMenu": "操作",
+    "edit": "编辑",
+    "activate": "启用",
+    "deactivate": "停用",
+    "saveChanges": "保存更改",
+    "updated": "承包商已更新。",
+    "updateFailed": "无法更新承包商。",
+    "activated": "承包商已启用。",
+    "deactivated": "承包商已停用。",
+    "statusFailed": "无法更新承包商状态。",
     "addHelp": "承包商与员工是不同的记录类型。",
     "legalName": "法定名称",
     "businessNumber": "企业号码",
@@ -1490,9 +1516,9 @@
     "colTerms": "条件",
     "colStatus": "状态",
     "colActions": "操作",
-    "recordPayment": "付款",
-    "paymentsTitle": "承包商付款",
-    "paymentsHelp": "在此记录付款。T4A 将读取此历史。",
+    "recordPayment": "支付",
+    "paymentsTitle": "付款历史",
+    "paymentsHelp": "承包商付款独立于运行工资 — 无 CPP、EI 或预扣税。",
     "amount": "金额",
     "description": "说明",
     "savePayment": "保存付款",
@@ -1500,6 +1526,21 @@
     "paymentSaved": "付款已保存。",
     "noPayments": "尚无付款记录。",
     "taxYear": "税年",
+    "payFlowTitle": "支付承包商",
+    "payFlowHelp": "记录向该承包商的付款。",
+    "enterPayment": "录入付款",
+    "rateQuantityHint": "金额 = 费率 × 数量。有默认费率时会预填。",
+    "quantityHours": "小时",
+    "quantityMiles": "英里",
+    "quantityProjects": "项目",
+    "quantityUnits": "数量",
+    "receiptTitle": "付款回执",
+    "receiptNumber": "收据编号",
+    "paidOn": "付款日期",
+    "recordAnother": "再记一笔付款",
+    "backToList": "返回承包商",
+    "notFound": "未找到承包商。",
+    "amountRequired": "请输入费率与数量，使金额大于零。",
     "stepOf": "Step {current} of {total}",
     "steps": {
       "info": "Contractor info",
@@ -1529,7 +1570,18 @@
     "ratePerProject": "Per project",
     "ratePerMile": "Per mile",
     "defaultRate": "Rate / fee",
-    "closePayments": "Close"
+    "closePayments": "Close",
+    "printReceipt": "打印 / 保存 PDF",
+    "viewReceipt": "查看收据",
+    "companyPaymentsTitle": "承包商付款",
+    "companyPaymentsSubtitle": "本公司全部承包商付款 — 可按承包商、日期或税年筛选。",
+    "companyPaymentsEmpty": "记录承包商付款后将显示在此处。此历史将用于未来 T4A 申报。",
+    "filterContractor": "承包商",
+    "filterAllContractors": "全部承包商",
+    "filterAllYears": "全部年份",
+    "filterFrom": "从",
+    "filterTo": "至",
+    "t4aDataNote": "T4A 申报将按承包商与税年汇总这些 ContractorPayment 记录。"
   },
   "customReport": {
     "title": "自定义报表生成器",

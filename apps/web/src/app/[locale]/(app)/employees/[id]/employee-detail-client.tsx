@@ -67,6 +67,8 @@ type EmployeeDetail = {
   provinceCode: string | null;
   postalCode: string | null;
   status: string;
+  isDraft?: boolean;
+  missingChecklist?: Array<{ code: string; labelKey: string; fixHref: string }>;
   positionTitle: string | null;
   employmentType: string;
   payGroupId?: string | null;
@@ -88,6 +90,7 @@ type EmployeeDetail = {
   emergencyContactRelation: string | null;
   vacationPercent: number | null;
   vacationPayMethod: string | null;
+  vacationAccruedBalanceHours?: number | null;
   sinMasked?: string | null;
   banking: {
     institutionNumber: string | null;
@@ -144,6 +147,8 @@ export function EmployeeDetailClient({
   locale: string;
 }) {
   const t = useTranslations("employeeDetail");
+  const tEmployees = useTranslations("employees");
+  const tMissing = useTranslations("employees.missingChecklist");
   const tOptions = useTranslations("options");
   const [employee, setEmployee] = useState<EmployeeDetail | null>(null);
   const [tab, setTab] = useState<Tab>("overview");
@@ -342,9 +347,24 @@ export function EmployeeDetailClient({
             <p className="muted">
               #{employee.employeeNumber} ·{" "}
               <span className="badge neutral">
-                {tOptions(`employeeStatus.${employee.status}` as "employeeStatus.ACTIVE")}
+                {tOptions(
+                  `employeeStatus.${employee.isDraft ? "DRAFT" : employee.status}` as "employeeStatus.ACTIVE",
+                )}
               </span>
             </p>
+            {employee.isDraft || employee.status === "DRAFT" ? (
+              <div className="missing-checklist banner-warn" role="status">
+                <span>{tEmployees("missingPrefix")} </span>
+                {(employee.missingChecklist || []).map((item, idx) => (
+                  <span key={item.code}>
+                    {idx > 0 ? ", " : null}
+                    <Link href={item.fixHref} className="button-link">
+                      {tMissing(item.labelKey)}
+                    </Link>
+                  </span>
+                ))}
+              </div>
+            ) : null}
           </div>
           <Link href="/employees" className="button-link">
             {t("backToList")}
@@ -402,9 +422,9 @@ export function EmployeeDetailClient({
       ) : null}
 
       {tab === "overview" && (
-        <form className="card stack" onSubmit={handleProfileSubmit}>
+        <form className="card stack employee-detail-form" onSubmit={handleProfileSubmit}>
           <h2>{t("tabs.overview")}</h2>
-          <div className="form-grid form-grid-compact">
+          <div className="form-grid form-grid-compact form-grid-dense">
             <label>
               {t("employeeStatus")}
               <select
@@ -485,21 +505,6 @@ export function EmployeeDetailClient({
                 ))}
               </select>
             </label>
-            <label>
-              {t("emergencyName")}
-              <input
-                value={employee.emergencyContactName || ""}
-                onChange={(e) => updateField("emergencyContactName", e.target.value || null)}
-              />
-            </label>
-            <label>
-              {t("emergencyPhone")}
-              <input
-                type="tel"
-                value={employee.emergencyContactPhone || ""}
-                onChange={(e) => updateField("emergencyContactPhone", e.target.value || null)}
-              />
-            </label>
           </div>
           <button type="submit" className="button-primary" disabled={saving}>
             {t("save")}
@@ -522,7 +527,7 @@ export function EmployeeDetailClient({
           }}
         >
           <h2>{t("tabs.employment")}</h2>
-          <div className="form-grid form-grid-compact">
+          <div className="form-grid form-grid-compact form-grid-dense">
             <label>
               {t("position")}
               <input
@@ -600,7 +605,7 @@ export function EmployeeDetailClient({
           }}
         >
           <h2>{t("tabs.compensation")}</h2>
-          <div className="form-grid form-grid-compact">
+          <div className="form-grid form-grid-compact form-grid-dense">
             <label>
               {t("payType")}
               <select
@@ -696,18 +701,39 @@ export function EmployeeDetailClient({
               </>
             ) : null}
             {usesSalaryFields(employee.payType) ? (
-              <label>
-                {t("salaryAmount")}
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={employee.salaryAmount ?? ""}
-                  onChange={(e) =>
-                    updateField("salaryAmount", e.target.value ? parseFloat(e.target.value) : null)
-                  }
-                />
-              </label>
+              <>
+                <label>
+                  {t("salaryAmount")}
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={employee.salaryAmount ?? ""}
+                    onChange={(e) =>
+                      updateField(
+                        "salaryAmount",
+                        e.target.value ? parseFloat(e.target.value) : null,
+                      )
+                    }
+                  />
+                </label>
+                <label>
+                  {t("standardHours")}
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.25"
+                    value={employee.defaultRegularHours ?? 40}
+                    onChange={(e) =>
+                      updateField(
+                        "defaultRegularHours",
+                        e.target.value ? parseFloat(e.target.value) : 40,
+                      )
+                    }
+                  />
+                  <span className="field-hint">{t("standardHoursHint")}</span>
+                </label>
+              </>
             ) : null}
             {usesCommissionFields(employee.payType) ? (
               <>
@@ -814,7 +840,7 @@ export function EmployeeDetailClient({
           ) : (
             <p className="muted">{t("noSin")}</p>
           )}
-          <div className="form-grid form-grid-compact">
+          <div className="form-grid form-grid-compact form-grid-dense">
             <label>
               {t("federalTd1")}
               <input
@@ -947,7 +973,7 @@ export function EmployeeDetailClient({
           ) : (
             <p className="badge warn">{t("noBanking")}</p>
           )}
-          <div className="form-grid form-grid-compact">
+          <div className="form-grid form-grid-compact form-grid-dense">
             <label>
               {t("institutionNumber")}
               <input
@@ -1008,12 +1034,13 @@ export function EmployeeDetailClient({
             e.preventDefault();
             save({
               vacationPercent: employee.vacationPercent,
-              vacationPayMethod: employee.vacationPayMethod,
+              // EACH_PAY = paid each period; RETAINED = Accrue (same field pay stubs read).
+              vacationPayMethod: employee.vacationPayMethod || "EACH_PAY",
             });
           }}
         >
           <h2>{t("tabs.vacation")}</h2>
-          <div className="form-grid form-grid-compact">
+          <div className="form-grid form-grid-compact form-grid-dense">
             <label>
               {t("vacationPercent")}
               <input
@@ -1032,11 +1059,26 @@ export function EmployeeDetailClient({
             </label>
             <label>
               {t("vacationPayMethod")}
-              <input
-                value={employee.vacationPayMethod || ""}
-                onChange={(e) => updateField("vacationPayMethod", e.target.value || null)}
-              />
+              <select
+                value={employee.vacationPayMethod || "EACH_PAY"}
+                onChange={(e) => updateField("vacationPayMethod", e.target.value || "EACH_PAY")}
+              >
+                <option value="EACH_PAY">{t("vacationEachPay")}</option>
+                <option value="RETAINED">{t("vacationRetained")}</option>
+              </select>
             </label>
+            {(employee.vacationPayMethod || "EACH_PAY") === "RETAINED" ? (
+              <label>
+                {t("vacationAccruedBalance")}
+                <input
+                  type="number"
+                  readOnly
+                  value={employee.vacationAccruedBalanceHours ?? 0}
+                  aria-readonly="true"
+                />
+                <span className="field-hint">{t("vacationAccruedBalanceHint")}</span>
+              </label>
+            ) : null}
           </div>
           <button type="submit" className="button-primary" disabled={saving}>
             {t("save")}

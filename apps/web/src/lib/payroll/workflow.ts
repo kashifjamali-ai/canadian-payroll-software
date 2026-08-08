@@ -419,6 +419,16 @@ export async function approvePayRun(
     },
   });
 
+  // Estimate pay stubs + YTD ledgers (Sprint 2 mock statutory — Sprint 3/4 replaces).
+  const { buildPayStubPayload } = await import("@/lib/payroll/pay-stub");
+  for (const item of payRun.items) {
+    await buildPayStubPayload({
+      companyId,
+      payRunId,
+      employeeId: item.employeeId,
+    }).catch(() => null);
+  }
+
   // Close the period so the completed run cannot be reopened as "current".
   await prisma.payPeriod.update({
     where: { id: payRun.payPeriodId },
@@ -749,25 +759,51 @@ export function serializePayrollItem(item: {
     basePayAmount?: unknown;
     defaultRegularHours: unknown;
     overtimeMultiplier: unknown;
+    vacationPercent?: unknown;
+    vacationPayMethod?: string | null;
+    vacationOpeningBalance?: unknown;
+    vacationBalances?: Array<{
+      calendarYear: number;
+      accruedHours: unknown;
+      usedHours: unknown;
+    }>;
   };
 }) {
+  const year = new Date().getFullYear();
+  const vacBal =
+    item.employee.vacationBalances?.find((b) => b.calendarYear === year) ??
+    item.employee.vacationBalances?.[0];
+  const vacationRunningBalance = vacBal
+    ? Math.max(0, Number(vacBal.accruedHours || 0) - Number(vacBal.usedHours || 0))
+    : item.employee.vacationOpeningBalance != null
+      ? Number(item.employee.vacationOpeningBalance)
+      : 0;
+
   return {
     id: item.id,
     employeeId: item.employeeId,
     name: `${item.employee.firstName} ${item.employee.lastName}`,
     payType: item.payType ?? item.employee.payType,
-    hourlyRate: item.hourlyRate ? Number(item.hourlyRate) : Number(item.employee.hourlyRate ?? 0),
-    salaryAmount: item.salaryAmount
-      ? Number(item.salaryAmount)
-      : Number(item.employee.salaryAmount ?? 0),
-    perMileRate: item.employee.perMileRate ? Number(item.employee.perMileRate) : null,
-    pieceRate: item.pieceRate ? Number(item.pieceRate) : Number(item.employee.pieceRate ?? 0),
-    commissionRate: item.employee.commissionRate
-      ? Number(item.employee.commissionRate)
-      : null,
-    basePayAmount: item.employee.basePayAmount
-      ? Number(item.employee.basePayAmount)
-      : null,
+    // Prefer live Compensation rates. Prisma Decimal(0) is truthy, so never use
+    // a bare truthiness check — stale 0 on PayrollItem was masking employee.hourlyRate.
+    hourlyRate: (() => {
+      const fromItem = item.hourlyRate != null ? Number(item.hourlyRate) : null;
+      const fromEmployee = item.employee.hourlyRate != null ? Number(item.employee.hourlyRate) : 0;
+      return fromItem != null && fromItem > 0 ? fromItem : fromEmployee;
+    })(),
+    salaryAmount: (() => {
+      const fromItem = item.salaryAmount != null ? Number(item.salaryAmount) : null;
+      const fromEmployee = item.employee.salaryAmount != null ? Number(item.employee.salaryAmount) : 0;
+      return fromItem != null && fromItem > 0 ? fromItem : fromEmployee;
+    })(),
+    perMileRate: item.employee.perMileRate != null ? Number(item.employee.perMileRate) : null,
+    pieceRate: (() => {
+      const fromItem = item.pieceRate != null ? Number(item.pieceRate) : null;
+      const fromEmployee = item.employee.pieceRate != null ? Number(item.employee.pieceRate) : 0;
+      return fromItem != null && fromItem > 0 ? fromItem : fromEmployee;
+    })(),
+    commissionRate: item.employee.commissionRate != null ? Number(item.employee.commissionRate) : null,
+    basePayAmount: item.employee.basePayAmount != null ? Number(item.employee.basePayAmount) : null,
     defaultRegularHours: item.employee.defaultRegularHours
       ? Number(item.employee.defaultRegularHours)
       : null,
@@ -783,7 +819,11 @@ export function serializePayrollItem(item: {
     miles: Number(item.miles),
     salaryPeriodAmount: item.salaryPeriodAmount ? Number(item.salaryPeriodAmount) : null,
     bonusAmount: Number(item.bonusAmount),
-    commissionAmount: Number(item.commissionAmount),
+    // Commission amount is only meaningful for COMMISSION pay types (sales $).
+    commissionAmount:
+      (item.payType ?? item.employee.payType) === "COMMISSION"
+        ? Number(item.commissionAmount)
+        : 0,
     vacationPayout: Number(item.vacationPayout),
     expenseReimbursement: Number(item.expenseReimbursement),
     otherIncome: Number(item.otherIncome),
@@ -791,5 +831,9 @@ export function serializePayrollItem(item: {
     benefitAmount: Number(item.benefitAmount),
     lineItems: Array.isArray(item.lineItems) ? item.lineItems : [],
     grossPreview: item.grossPreview ? Number(item.grossPreview) : null,
+    vacationPercent:
+      item.employee.vacationPercent != null ? Number(item.employee.vacationPercent) : null,
+    vacationPayMethod: item.employee.vacationPayMethod ?? null,
+    vacationRunningBalance,
   };
 }

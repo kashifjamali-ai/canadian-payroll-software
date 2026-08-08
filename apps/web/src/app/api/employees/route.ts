@@ -45,8 +45,16 @@ export async function GET(request: Request) {
     where.isDraft = false;
   }
 
+  const and: Prisma.EmployeeWhereInput[] = [];
+
   if (status && status !== "ALL") {
-    where.status = status as EmployeeStatus;
+    if (status === EmployeeStatus.DRAFT) {
+      // Drafts may still have a stale ACTIVE status in older rows — treat isDraft as source of truth.
+      and.push({ OR: [{ status: EmployeeStatus.DRAFT }, { isDraft: true }] });
+    } else {
+      where.status = status as EmployeeStatus;
+      where.isDraft = false;
+    }
   }
 
   if (payType && payType !== "ALL") {
@@ -58,18 +66,27 @@ export async function GET(request: Request) {
   }
 
   if (search) {
-    where.OR = [
-      { firstName: { contains: search, mode: "insensitive" } },
-      { lastName: { contains: search, mode: "insensitive" } },
-      { employeeNumber: { contains: search, mode: "insensitive" } },
-      { email: { contains: search, mode: "insensitive" } },
-      { positionTitle: { contains: search, mode: "insensitive" } },
-    ];
+    and.push({
+      OR: [
+        { firstName: { contains: search, mode: "insensitive" } },
+        { lastName: { contains: search, mode: "insensitive" } },
+        { employeeNumber: { contains: search, mode: "insensitive" } },
+        { email: { contains: search, mode: "insensitive" } },
+        { positionTitle: { contains: search, mode: "insensitive" } },
+      ],
+    });
   }
+
+  if (and.length) where.AND = and;
 
   const employees = await prisma.employee.findMany({
     where,
     orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
+    include: {
+      payGroup: { select: { id: true, name: true } },
+      banking: true,
+      taxProfile: true,
+    },
   });
 
   return jsonOk({
