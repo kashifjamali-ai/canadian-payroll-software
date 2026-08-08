@@ -917,7 +917,8 @@ async function main() {
       step: "compensation",
       payload: {
         payType: "COMMISSION",
-        commissionRate: 0.1,
+        // Percent points: 25% × sales amount (+ optional base pay)
+        commissionRate: 25,
         basePayAmount: 200,
       },
     }),
@@ -937,7 +938,8 @@ async function main() {
         {
           employeeId: commissionId,
           regularHours: 0,
-          commissionAmount: 350,
+          // Sales / commissionable amount for the period
+          commissionAmount: 1000,
           lineItems: [],
         },
       ],
@@ -949,12 +951,13 @@ async function main() {
 
   result = await api("/api/payroll/hours");
   const commissionItem = (result.data.items || []).find((i) => i.employeeId === commissionId);
-  Number(commissionItem?.commissionRate) === 0.1 &&
+  // Gross = base 200 + 25% × 1000 sales = 450
+  Number(commissionItem?.commissionRate) === 25 &&
   Number(commissionItem?.basePayAmount) === 200 &&
-  Number(commissionItem?.commissionAmount) === 350 &&
-  Math.abs(Number(commissionItem?.grossPreview) - 550) < 0.001
-    ? pass("payroll-gross-commission-base-plus-amount")
-    : fail("payroll-gross-commission-base-plus-amount", JSON.stringify(commissionItem));
+  Number(commissionItem?.commissionAmount) === 1000 &&
+  Math.abs(Number(commissionItem?.grossPreview) - 450) < 0.001
+    ? pass("payroll-gross-commission-percent-times-amount")
+    : fail("payroll-gross-commission-percent-times-amount", JSON.stringify(commissionItem));
 
   // Vacation payout persistence + scoped validate
   result = await api("/api/payroll/hours", {

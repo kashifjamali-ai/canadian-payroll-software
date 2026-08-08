@@ -204,6 +204,7 @@ export async function POST(request: Request) {
       miles: item.miles,
       salaryPeriodAmount: item.salaryPeriodAmount,
       basePayAmount: employee.basePayAmount ? Number(employee.basePayAmount) : null,
+      commissionRate: employee.commissionRate ? Number(employee.commissionRate) : null,
       regularHours: item.regularHours,
       overtimeHours: item.overtimeHours,
       vacationHours: item.vacationHours,

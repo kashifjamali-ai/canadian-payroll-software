@@ -3,6 +3,8 @@
  * Sprint 3 replaces this with the production Canadian payroll engine.
  */
 
+import { commissionEarnings } from "@/lib/payroll/commission";
+
 export function mockGrossPreview(input: {
   payType?: string | null;
   hourlyRate?: number | null;
@@ -13,12 +15,18 @@ export function mockGrossPreview(input: {
   miles?: number;
   salaryPeriodAmount?: number | null;
   basePayAmount?: number | null;
+  /** Commission % (25 or 0.25). Used with commissionAmount as the commissionable base. */
+  commissionRate?: number | null;
   regularHours?: number;
   overtimeHours?: number;
   vacationHours?: number;
   statHolidayHours?: number;
   sickHours?: number;
   bonusAmount?: number;
+  /**
+   * For COMMISSION pay type: commissionable sales/amount for the period
+   * (gross commission = rate% × this amount). For other types: extra commission dollars.
+   */
   commissionAmount?: number;
   vacationPayout?: number;
   expenseReimbursement?: number;
@@ -41,7 +49,6 @@ export function mockGrossPreview(input: {
   const other = Number(input.otherIncome || 0);
   const deduction = Number(input.deductionAmount || 0);
   const benefit = Number(input.benefitAmount || 0);
-  const basePay = Number(input.basePayAmount || 0);
   const piece = Number(input.pieceRate || 0) * Number(input.pieceUnits || 0);
   const mileEarnings = Number(input.perMileRate || 0) * Number(input.miles || 0);
   const salarySlice =
@@ -60,8 +67,12 @@ export function mockGrossPreview(input: {
   } else if (payType === "PIECEWORK") {
     earnings = piece;
   } else if (payType === "COMMISSION") {
-    // Period commission amount + optional base pay. Do not double-count commission below.
-    earnings = basePay + commission;
+    // Gross = optional base pay + (commission % × commissionable amount).
+    earnings = commissionEarnings({
+      commissionRate: input.commissionRate,
+      commissionableAmount: commission,
+      basePayAmount: input.basePayAmount,
+    });
   } else {
     earnings =
       rate * regular +

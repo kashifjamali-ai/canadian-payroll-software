@@ -187,7 +187,7 @@ function primaryLabel(payType: string, t: (k: string) => string) {
   if (payType === "SALARY") return t("colSalaryPeriod");
   if (payType === "PER_MILE") return t("colMiles");
   if (payType === "PIECEWORK") return t("colPieceUnits");
-  if (payType === "COMMISSION") return t("colCommission");
+  if (payType === "COMMISSION") return t("colSalesAmount");
   return t("colRegular");
 }
 
@@ -211,7 +211,11 @@ function displayEnterRate(row: PayItem) {
   if (row.payType === "SALARY") return row.salaryAmount || 0;
   if (row.payType === "PER_MILE") return row.perMileRate || 0;
   if (row.payType === "PIECEWORK") return row.pieceRate || 0;
-  if (row.payType === "COMMISSION") return row.commissionRate || 0;
+  if (row.payType === "COMMISSION") {
+    const n = Number(row.commissionRate || 0);
+    if (n > 1) return n;
+    return Math.round(n * 10000) / 100;
+  }
   return row.hourlyRate || 0;
 }
 
@@ -864,9 +868,11 @@ export function EnterPayClient({ locale }: { locale: string }) {
                   <div className="payroll-row-main">
                     <label className="payroll-field compact">
                       <span>{t("colRate")}</span>
-                      {row.payType === "SALARY" ||
-                      row.payType === "PER_MILE" ||
-                      row.payType === "COMMISSION" ? (
+                      {row.payType === "COMMISSION" ? (
+                        <span>
+                          {displayEnterRate(row) > 0 ? `${displayEnterRate(row)}%` : "—"}
+                        </span>
+                      ) : row.payType === "SALARY" || row.payType === "PER_MILE" ? (
                         <span>{currency(displayEnterRate(row))}</span>
                       ) : (
                         <input

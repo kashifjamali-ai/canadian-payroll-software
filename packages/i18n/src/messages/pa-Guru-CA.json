@@ -587,7 +587,7 @@
     "itemsEmpty": "No custom items yet. Add them under Company → Payroll configuration.",
     "overtimeRate": "ਓਵਰਟਾਈਮ ਰੇਟ",
     "overtimeRateHint": "ਮੂਲ ਰੂਪ ਵਿੱਚ ਘੰਟਾ ਰੇਟ × 1.5。 ਸੂਬਾਈ ਜਾਂ CBA ਨਿਯਮਾਂ ਲਈ ਸੋਧਯੋਗ。",
-    "commissionRate": "ਕਮਿਸ਼ਨ ਰੇਟ",
+    "commissionRate": "Commission rate (%)",
     "basePayAmount": "ਮੂਲ ਤਨਖਾਹ ਰਕਮ",
     "pieceRate": "ਪੀਸ ਰੇਟ",
     "stepNamed": "Step {current} of {total}: {name}",
@@ -596,7 +596,8 @@
     "pathComplete": "Complete profile",
     "pathQuickHelp": "Name, SIN, pay type & rate, and banking — enough to run payroll. Finish the rest later.",
     "pathCompleteHelp": "All profile steps now. You can still save a draft and resume anytime.",
-    "defaultPosition": "Team member"
+    "defaultPosition": "Team member",
+    "commissionRateHint": "Enter percent points (e.g. 25 for 25%)."
   },
   "employeeDetail": {
     "loading": "ਕਰਮਚਾਰੀ ਲੋਡ ਹੋ ਰਿਹਾ ਹੈ…",
@@ -680,10 +681,11 @@
     "noFieldHistory": "No field changes recorded yet. Changes will be logged going forward.",
     "overtimeRate": "ਓਵਰਟਾਈਮ ਰੇਟ",
     "overtimeRateHint": "ਮੂਲ ਰੂਪ ਵਿੱਚ ਘੰਟਾ ਰੇਟ × 1.5。 ਸੂਬਾਈ ਜਾਂ CBA ਨਿਯਮਾਂ ਲਈ ਸੋਧਯੋਗ。",
-    "commissionRate": "ਕਮਿਸ਼ਨ ਰੇਟ",
+    "commissionRate": "Commission rate (%)",
     "basePayAmount": "ਮੂਲ ਤਨਖਾਹ ਰਕਮ",
     "perMileRate": "ਪ੍ਰਤੀ ਮੀਲ ਰੇਟ",
-    "defaultRegularHours": "ਮੂਲ ਨਿਯਮਤ ਘੰਟੇ"
+    "defaultRegularHours": "ਮੂਲ ਨਿਯਮਤ ਘੰਟੇ",
+    "commissionRateHint": "Enter percent points (e.g. 25 for 25%). Gross pay = rate % × sales amount for the period, plus any base pay."
   },
   "payrollWorkflow": {
     "title": "ਪੇਰੋਲ",
@@ -808,7 +810,8 @@
     "chooseTypeAndAmount": "Choose a type and enter an amount greater than zero.",
     "addLine": "Add line",
     "removeLine": "Remove",
-    "goFix": "Go Fix"
+    "goFix": "Go Fix",
+    "colSalesAmount": "Sales amount"
   },
   "payrollReview": {
     "title": "ਸਮੀਖਿਆ ਅਤੇ ਮਨਜ਼ੂਰੀ",
@@ -1446,7 +1449,8 @@
     "attentionHide": "Hide details",
     "attentionIssue": "Issue",
     "attentionFix": "Fix",
-    "attentionFixLink": "Open employee"
+    "attentionFixLink": "Open employee",
+    "salesAmount": "Sales amount"
   },
   "common": {
     "close": "Close",

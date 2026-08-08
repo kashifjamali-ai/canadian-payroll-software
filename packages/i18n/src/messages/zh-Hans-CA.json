@@ -587,7 +587,7 @@
     "itemsEmpty": "No custom items yet. Add them under Company → Payroll configuration.",
     "overtimeRate": "加班费率",
     "overtimeRateHint": "默认按时薪 x 1.5（萨斯喀彻温基线）。可根据省法或集体协议修改。",
-    "commissionRate": "佣金比率",
+    "commissionRate": "Commission rate (%)",
     "basePayAmount": "基本工资",
     "pieceRate": "计件费率",
     "stepNamed": "Step {current} of {total}: {name}",
@@ -596,7 +596,8 @@
     "pathComplete": "Complete profile",
     "pathQuickHelp": "Name, SIN, pay type & rate, and banking — enough to run payroll. Finish the rest later.",
     "pathCompleteHelp": "All profile steps now. You can still save a draft and resume anytime.",
-    "defaultPosition": "Team member"
+    "defaultPosition": "Team member",
+    "commissionRateHint": "Enter percent points (e.g. 25 for 25%)."
   },
   "employeeDetail": {
     "loading": "正在加载员工…",
@@ -680,10 +681,11 @@
     "noFieldHistory": "尚无字段变更记录。保存后将从现在起开始记录。",
     "overtimeRate": "加班费率",
     "overtimeRateHint": "默认按时薪 x 1.5（萨斯喀彻温基线）。可根据省法或集体协议修改。",
-    "commissionRate": "佣金比率",
+    "commissionRate": "Commission rate (%)",
     "basePayAmount": "基本工资",
     "perMileRate": "每英里费率",
-    "defaultRegularHours": "默认常规工时"
+    "defaultRegularHours": "默认常规工时",
+    "commissionRateHint": "Enter percent points (e.g. 25 for 25%). Gross pay = rate % × sales amount for the period, plus any base pay."
   },
   "payrollWorkflow": {
     "title": "工资",
@@ -808,7 +810,8 @@
     "chooseTypeAndAmount": "Choose a type and enter an amount greater than zero.",
     "addLine": "Add line",
     "removeLine": "Remove",
-    "goFix": "Go Fix"
+    "goFix": "Go Fix",
+    "colSalesAmount": "Sales amount"
   },
   "payrollReview": {
     "title": "审核并批准",
@@ -1446,7 +1449,8 @@
     "attentionHide": "隐藏详情",
     "attentionIssue": "问题",
     "attentionFix": "处理",
-    "attentionFixLink": "打开员工"
+    "attentionFixLink": "打开员工",
+    "salesAmount": "Sales amount"
   },
   "common": {
     "close": "Close",

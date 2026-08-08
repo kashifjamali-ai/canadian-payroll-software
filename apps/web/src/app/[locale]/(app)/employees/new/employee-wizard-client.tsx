@@ -796,10 +796,11 @@ export function EmployeeWizardClient({ resumeId }: { resumeId?: string }) {
                   <input
                     type="number"
                     min="0"
-                    step="0.0001"
+                    step="0.01"
                     value={String(form.commissionRate ?? "")}
                     onChange={(e) => setField("commissionRate", e.target.value)}
                   />
+                  <span className="field-hint">{t("commissionRateHint")}</span>
                 </label>
                 <label>
                   {t("basePayAmount")}

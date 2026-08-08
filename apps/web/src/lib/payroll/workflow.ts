@@ -304,6 +304,9 @@ export async function computeGrossTotals(payRunId: string, companyId: string) {
             basePayAmount: item.employee.basePayAmount
               ? Number(item.employee.basePayAmount)
               : null,
+            commissionRate: item.employee.commissionRate
+              ? Number(item.employee.commissionRate)
+              : null,
             regularHours: Number(item.regularHours),
             overtimeHours: Number(item.overtimeHours),
             vacationHours: Number(item.vacationHours),

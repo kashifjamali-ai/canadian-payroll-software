@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { Link, useRouter } from "@/i18n/navigation";
 import { PageHeader } from "@/components/shell/page-header";
 import { apiFetch } from "@/lib/auth/fetch";
+import { commissionRateAsPercentPoints } from "@/lib/payroll/commission";
 import { mockGrossPreview, mockStatutoryPreview } from "@/lib/payroll/mock-calc";
 import { PAYROLL_FREQUENCIES } from "@/lib/payroll-options";
 import { PAYROLL_WIZARD_STEPS } from "@/lib/payroll/wizard-state";
@@ -240,13 +241,27 @@ function displayRate(row: PayItem) {
   if (row.payType === "SALARY") return row.salaryAmount || 0;
   if (row.payType === "PER_MILE") return row.perMileRate || 0;
   if (row.payType === "PIECEWORK") return row.pieceRate || 0;
-  if (row.payType === "COMMISSION") return row.commissionRate || 0;
+  if (row.payType === "COMMISSION") return commissionRateAsPercentPoints(row.commissionRate);
   return row.hourlyRate || 0;
+}
+
+function formatRateCell(row: PayItem, locale: string) {
+  if (row.payType === "COMMISSION") {
+    const pct = displayRate(row);
+    return pct > 0 ? `${pct}%` : "—";
+  }
+  return money(displayRate(row), locale);
 }
 
 function primaryFieldMeta(row: PayItem): {
   field: "regularHours" | "salaryPeriodAmount" | "miles" | "pieceUnits" | "commissionAmount";
-  labelKey: "regularHours" | "salaryAmount" | "miles" | "pieceUnits" | "commissionAmount";
+  labelKey:
+    | "regularHours"
+    | "salaryAmount"
+    | "miles"
+    | "pieceUnits"
+    | "commissionAmount"
+    | "salesAmount";
   step: number;
   value: number;
 } {
@@ -270,9 +285,10 @@ function primaryFieldMeta(row: PayItem): {
     };
   }
   if (row.payType === "COMMISSION") {
+    // Primary input = commissionable sales/amount; gross = rate% × amount (+ base).
     return {
       field: "commissionAmount",
-      labelKey: "commissionAmount",
+      labelKey: "salesAmount",
       step: 0.01,
       value: row.commissionAmount || 0,
     };
@@ -287,6 +303,7 @@ function primaryFieldMeta(row: PayItem): {
 
 function recomputeGross(row: PayItem) {
   // Gross is earnings before voluntary deductions (RRSP, etc.).
+  // Statutory CPP/EI/tax are applied on Review via mockStatutoryPreview.
   return mockGrossPreview({
     payType: row.payType,
     hourlyRate: row.hourlyRate,
@@ -296,6 +313,7 @@ function recomputeGross(row: PayItem) {
     pieceUnits: row.pieceUnits,
     miles: row.miles,
     basePayAmount: row.basePayAmount,
+    commissionRate: row.commissionRate,
     salaryPeriodAmount: row.salaryPeriodAmount,
     regularHours: row.regularHours,
     overtimeHours: row.overtimeHours,
@@ -1329,7 +1347,7 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
                               <span className="muted">{payTypeLabel(row.payType)}</span>
                             </div>
                           </td>
-                          <td className="tabular">{money(displayRate(row), locale)}</td>
+                          <td className="tabular">{formatRateCell(row, locale)}</td>
                           <td>
                             <input
                               type="number"
@@ -1717,7 +1735,7 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
                 {detailsRow.name} · {payTypeLabel(detailsRow.payType)}
               </dd>
               <dt>{t("colRate")}</dt>
-              <dd>{money(displayRate(detailsRow), locale)}</dd>
+              <dd>{formatRateCell(detailsRow, locale)}</dd>
               <dt>{t(primaryFieldMeta(detailsRow).labelKey)}</dt>
               <dd>
                 {detailsRow.payType === "SALARY" || detailsRow.payType === "COMMISSION"

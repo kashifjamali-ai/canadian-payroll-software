@@ -601,7 +601,8 @@
     "itemsEmpty": "No custom items yet. Add them under Company → Payroll configuration.",
     "overtimeRate": "Overtime rate",
     "overtimeRateHint": "Defaults to 1.5x hourly rate (Saskatchewan baseline). Editable for provincial or CBA rules.",
-    "commissionRate": "Commission rate",
+    "commissionRate": "Commission rate (%)",
+    "commissionRateHint": "Enter percent points (e.g. 25 for 25%).",
     "basePayAmount": "Base pay amount",
     "pieceRate": "Piece rate"
   },
@@ -687,7 +688,8 @@
     "noFieldHistory": "No field changes recorded yet. Changes will be logged going forward.",
     "overtimeRate": "Overtime rate",
     "overtimeRateHint": "Defaults to 1.5x hourly rate (Saskatchewan baseline). Editable for provincial or CBA rules.",
-    "commissionRate": "Commission rate",
+    "commissionRate": "Commission rate (%)",
+    "commissionRateHint": "Enter percent points (e.g. 25 for 25%). Gross pay = rate % × sales amount for the period, plus any base pay.",
     "basePayAmount": "Base pay amount",
     "perMileRate": "Per mile rate",
     "defaultRegularHours": "Default regular hours"
@@ -815,7 +817,8 @@
     "chooseTypeAndAmount": "Choose a type and enter an amount greater than zero.",
     "addLine": "Add line",
     "removeLine": "Remove",
-    "goFix": "Go Fix"
+    "goFix": "Go Fix",
+    "colSalesAmount": "Sales amount"
   },
   "payrollReview": {
     "title": "Review and approve",
@@ -1357,6 +1360,7 @@
     "miles": "Miles",
     "pieceUnits": "Units",
     "commissionAmount": "Commission amount",
+    "salesAmount": "Sales amount",
     "addExtra": "+ Add",
     "chooseExtra": "Choose what to add",
     "doneExtras": "Done",
