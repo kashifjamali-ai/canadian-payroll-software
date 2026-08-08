@@ -109,46 +109,27 @@ export function EmployerDashboardClient({ locale }: { locale: string }) {
           <Link href={action.href} className="button-primary">
             {tWorkflow(action.labelKey)}
           </Link>
-          <label className="settings-switch dashboard-autorun">
-            <span className="muted">{t("autopilot")}</span>
-            <span className="settings-switch-label" data-on={Boolean(data?.autoRunEnabled)}>
-              {data?.autoRunEnabled ? t("autopilotOn") : ""}
-            </span>
-            <input
-              type="checkbox"
-              role="switch"
-              checked={Boolean(data?.autoRunEnabled)}
-              disabled={loading || autoBusy}
-              onChange={(e) => void toggleAutoRun(e.target.checked)}
-            />
-            <span className="settings-switch-track" aria-hidden />
-          </label>
         </div>
-        <p className="muted field-hint">
-          {t("autopilotHint", { count: data?.autoRunDaysBefore ?? 2 })}
-        </p>
       </section>
 
-      <section className="card stack">
-        <div className="dashboard-widgets">
-          <div className="dashboard-widget">
-            <span className="muted">{t("activeEmployees")}</span>
-            <strong>{loading ? "…" : (data?.employeeCount ?? 0)}</strong>
-          </div>
-          <div className="dashboard-widget">
-            <span className="muted">{t("payrollsThisYear")}</span>
-            <strong>{loading ? "…" : (data?.payrollsThisYear ?? 0)}</strong>
-          </div>
-          <div className="dashboard-widget">
-            <span className="muted">{t("totalPayrollThisMonth")}</span>
-            <strong>
-              {loading ? "…" : formatMoney(data?.totalPayrollThisMonth ?? 0, locale)}
-            </strong>
-          </div>
-          <div className="dashboard-widget">
-            <span className="muted">{t("craRemittanceDue")}</span>
-            <strong>{loading ? "…" : formatDate(data?.craRemittanceDue ?? null, locale)}</strong>
-          </div>
+      <section className="dashboard-stats" aria-label={t("welcome")}>
+        <div className="dashboard-stat">
+          <span className="muted">{t("activeEmployees")}</span>
+          <strong>{loading ? "…" : (data?.employeeCount ?? 0)}</strong>
+        </div>
+        <div className="dashboard-stat">
+          <span className="muted">{t("payrollsThisYear")}</span>
+          <strong>{loading ? "…" : (data?.payrollsThisYear ?? 0)}</strong>
+        </div>
+        <div className="dashboard-stat">
+          <span className="muted">{t("totalPayrollThisMonth")}</span>
+          <strong>
+            {loading ? "…" : formatMoney(data?.totalPayrollThisMonth ?? 0, locale)}
+          </strong>
+        </div>
+        <div className="dashboard-stat">
+          <span className="muted">{t("craRemittanceDue")}</span>
+          <strong>{loading ? "…" : formatDate(data?.craRemittanceDue ?? null, locale)}</strong>
         </div>
       </section>
 
@@ -173,25 +154,38 @@ export function EmployerDashboardClient({ locale }: { locale: string }) {
           <Link href="/employees/new" className="button-primary">
             {t("addEmployee")}
           </Link>
-          <Link href="/payroll" className="button-secondary">
-            {t("runPayroll")}
-          </Link>
-          <Link href="/payroll/complete" className="button-link">
-            {t("payrollHistoryLink")}
-          </Link>
         </div>
         <details className="dashboard-advanced">
           <summary>{t("advancedSettings")}</summary>
-          <div className="inline-actions" style={{ marginTop: "0.65rem" }}>
-            <Link href="/company-settings" className="button-link">
-              {tNav("settings")}
-            </Link>
-            <Link href="/company-settings?tab=payrollSettings" className="button-link">
-              {t("payrollSettingsLink")}
-            </Link>
-            <Link href="/reports" className="button-link">
-              {tNav("reports")}
-            </Link>
+          <div className="stack" style={{ marginTop: "0.65rem" }}>
+            <label className="settings-switch">
+              <span>{t("autopilot")}</span>
+              <span className="settings-switch-label" data-on={Boolean(data?.autoRunEnabled)}>
+                {data?.autoRunEnabled ? t("autopilotOn") : ""}
+              </span>
+              <input
+                type="checkbox"
+                role="switch"
+                checked={Boolean(data?.autoRunEnabled)}
+                disabled={loading || autoBusy}
+                onChange={(e) => void toggleAutoRun(e.target.checked)}
+              />
+              <span className="settings-switch-track" aria-hidden />
+            </label>
+            <p className="muted field-hint">
+              {t("autopilotHint", { count: data?.autoRunDaysBefore ?? 2 })}
+            </p>
+            <div className="inline-actions">
+              <Link href="/company-settings" className="button-link">
+                {tNav("settings")}
+              </Link>
+              <Link href="/company-settings?tab=payrollSettings" className="button-link">
+                {t("payrollSettingsLink")}
+              </Link>
+              <Link href="/reports" className="button-link">
+                {tNav("reports")}
+              </Link>
+            </div>
           </div>
         </details>
       </section>
