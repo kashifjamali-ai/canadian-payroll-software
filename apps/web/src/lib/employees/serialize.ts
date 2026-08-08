@@ -77,7 +77,7 @@ export function serializeEmployeeDetail(employee: EmployeeWithRelations) {
     city: employee.city,
     provinceCode: employee.provinceCode,
     postalCode: employee.postalCode,
-    status: employee.status,
+    status: employee.isDraft ? "DRAFT" : employee.status,
     isDraft: employee.isDraft,
     wizardStep: employee.wizardStep,
     positionTitle: employee.positionTitle,
