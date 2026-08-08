@@ -756,18 +756,26 @@ export function serializePayrollItem(item: {
     employeeId: item.employeeId,
     name: `${item.employee.firstName} ${item.employee.lastName}`,
     payType: item.payType ?? item.employee.payType,
-    hourlyRate: item.hourlyRate ? Number(item.hourlyRate) : Number(item.employee.hourlyRate ?? 0),
-    salaryAmount: item.salaryAmount
-      ? Number(item.salaryAmount)
-      : Number(item.employee.salaryAmount ?? 0),
-    perMileRate: item.employee.perMileRate ? Number(item.employee.perMileRate) : null,
-    pieceRate: item.pieceRate ? Number(item.pieceRate) : Number(item.employee.pieceRate ?? 0),
-    commissionRate: item.employee.commissionRate
-      ? Number(item.employee.commissionRate)
-      : null,
-    basePayAmount: item.employee.basePayAmount
-      ? Number(item.employee.basePayAmount)
-      : null,
+    // Prefer live Compensation rates. Prisma Decimal(0) is truthy, so never use
+    // a bare truthiness check — stale 0 on PayrollItem was masking employee.hourlyRate.
+    hourlyRate: (() => {
+      const fromItem = item.hourlyRate != null ? Number(item.hourlyRate) : null;
+      const fromEmployee = item.employee.hourlyRate != null ? Number(item.employee.hourlyRate) : 0;
+      return fromItem != null && fromItem > 0 ? fromItem : fromEmployee;
+    })(),
+    salaryAmount: (() => {
+      const fromItem = item.salaryAmount != null ? Number(item.salaryAmount) : null;
+      const fromEmployee = item.employee.salaryAmount != null ? Number(item.employee.salaryAmount) : 0;
+      return fromItem != null && fromItem > 0 ? fromItem : fromEmployee;
+    })(),
+    perMileRate: item.employee.perMileRate != null ? Number(item.employee.perMileRate) : null,
+    pieceRate: (() => {
+      const fromItem = item.pieceRate != null ? Number(item.pieceRate) : null;
+      const fromEmployee = item.employee.pieceRate != null ? Number(item.employee.pieceRate) : 0;
+      return fromItem != null && fromItem > 0 ? fromItem : fromEmployee;
+    })(),
+    commissionRate: item.employee.commissionRate != null ? Number(item.employee.commissionRate) : null,
+    basePayAmount: item.employee.basePayAmount != null ? Number(item.employee.basePayAmount) : null,
     defaultRegularHours: item.employee.defaultRegularHours
       ? Number(item.employee.defaultRegularHours)
       : null,
@@ -783,7 +791,11 @@ export function serializePayrollItem(item: {
     miles: Number(item.miles),
     salaryPeriodAmount: item.salaryPeriodAmount ? Number(item.salaryPeriodAmount) : null,
     bonusAmount: Number(item.bonusAmount),
-    commissionAmount: Number(item.commissionAmount),
+    // Commission amount is only meaningful for COMMISSION pay types (sales $).
+    commissionAmount:
+      (item.payType ?? item.employee.payType) === "COMMISSION"
+        ? Number(item.commissionAmount)
+        : 0,
     vacationPayout: Number(item.vacationPayout),
     expenseReimbursement: Number(item.expenseReimbursement),
     otherIncome: Number(item.otherIncome),

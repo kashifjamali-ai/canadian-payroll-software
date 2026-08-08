@@ -29,6 +29,8 @@ type Employee = {
   lastPayrollDate: string | null;
   hireDate: string | null;
   payrollActive: boolean;
+  payGroupId?: string | null;
+  payGroupName?: string | null;
 };
 
 function formatRate(emp: Employee, locale: string) {
@@ -264,6 +266,7 @@ export function EmployeesClient({ locale }: { locale: string }) {
               <th className="col-optional">{t("colNumber")}</th>
               <th>{t("colName")}</th>
               <th>{t("colStatus")}</th>
+              <th>{t("colPayGroup")}</th>
               <th className="col-optional">{t("colPosition")}</th>
               <th className="col-optional">{t("colEmploymentType")}</th>
               <th className="col-optional">{t("colPayType")}</th>
@@ -278,7 +281,6 @@ export function EmployeesClient({ locale }: { locale: string }) {
                 <td className="col-optional">{emp.employeeNumber}</td>
                 <td>
                   <Link href={`/employees/${emp.id}`}>{emp.name}</Link>
-                  {emp.isDraft ? <StatusBadge label={t("draftBadge")} tone="neutral" /> : null}
                 </td>
                 <td>
                   <StatusBadge
@@ -286,6 +288,7 @@ export function EmployeesClient({ locale }: { locale: string }) {
                     tone={toneForEmployeeStatus(emp.status)}
                   />
                 </td>
+                <td>{emp.payGroupName || t("payGroupNone")}</td>
                 <td className="col-optional">{emp.positionTitle ?? "—"}</td>
                 <td className="col-optional">
                   {tOptions(`employmentType.${emp.employmentType}`)}

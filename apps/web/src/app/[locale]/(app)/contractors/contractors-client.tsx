@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type RefObject } from "react";
 import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
 import { EmptyState } from "@/components/ui/empty-state";
+import { Popover } from "@/components/ui/popover";
 import { PageHeader } from "@/components/shell/page-header";
 import { StatusBadge } from "@/components/shell/status-badge";
 import { apiFetch } from "@/lib/auth/fetch";
@@ -15,12 +16,100 @@ type Contractor = {
   legalName: string;
   operatingName: string | null;
   email: string | null;
+  phone?: string | null;
   businessNumber: string | null;
+  sinLast3?: string | null;
+  addressLine1?: string | null;
+  city?: string | null;
+  provinceCode?: string | null;
+  postalCode?: string | null;
   paymentTerms: string | null;
   defaultRate: number | null;
   rateUnit: string | null;
+  gstHstRegistered?: boolean;
+  gstHstNumber?: string | null;
   status: string;
 };
+
+function ContractorRowActions({
+  contractor,
+  onEdit,
+  onStatus,
+}: {
+  contractor: Contractor;
+  onEdit: (c: Contractor) => void;
+  onStatus: (id: string, action: "activate" | "deactivate") => void;
+}) {
+  const t = useTranslations("contractors");
+  const [open, setOpen] = useState(false);
+
+  return (
+    <div className="table-actions">
+      <Link
+        href={`/contractors/${contractor.id}/pay`}
+        className="button-secondary button-compact"
+      >
+        {t("recordPayment")}
+      </Link>
+      <Popover
+        open={open}
+        onOpenChange={setOpen}
+        align="end"
+        role="menu"
+        className="actions-menu"
+        trigger={({ ref, open: isOpen, toggle }) => (
+          <button
+            ref={ref as RefObject<HTMLButtonElement>}
+            type="button"
+            className="button-secondary button-compact"
+            aria-haspopup="menu"
+            aria-expanded={isOpen}
+            onClick={toggle}
+          >
+            {t("actionsMenu")}
+          </button>
+        )}
+      >
+        <button
+          type="button"
+          className="actions-menu-item"
+          role="menuitem"
+          onClick={() => {
+            setOpen(false);
+            onEdit(contractor);
+          }}
+        >
+          {t("edit")}
+        </button>
+        {contractor.status === "ACTIVE" ? (
+          <button
+            type="button"
+            className="actions-menu-item"
+            role="menuitem"
+            onClick={() => {
+              setOpen(false);
+              onStatus(contractor.id, "deactivate");
+            }}
+          >
+            {t("deactivate")}
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="actions-menu-item"
+            role="menuitem"
+            onClick={() => {
+              setOpen(false);
+              onStatus(contractor.id, "activate");
+            }}
+          >
+            {t("activate")}
+          </button>
+        )}
+      </Popover>
+    </div>
+  );
+}
 
 type WizardForm = {
   legalName: string;
@@ -66,6 +155,7 @@ export function ContractorsClient({ locale }: { locale: string }) {
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState<string | null>(null);
   const [wizardOpen, setWizardOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [step, setStep] = useState(0);
   const [form, setForm] = useState<WizardForm>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
@@ -87,14 +177,49 @@ export function ContractorsClient({ locale }: { locale: string }) {
   }
 
   function openWizard() {
+    setEditingId(null);
     setForm(EMPTY_FORM);
     setStep(0);
     setWizardOpen(true);
     setMessage(null);
   }
 
+  async function openEditWizard(contractor: Contractor) {
+    setMessage(null);
+    setSaving(true);
+    const res = await fetch(`/api/contractors/${contractor.id}`);
+    const data = await res.json().catch(() => ({}));
+    setSaving(false);
+    if (!res.ok || !data.contractor) {
+      setMessage(data.error || t("notFound"));
+      return;
+    }
+    const c = data.contractor as Contractor;
+    setEditingId(c.id);
+    setForm({
+      legalName: c.legalName || "",
+      operatingName: c.operatingName || "",
+      email: c.email || "",
+      phone: c.phone || "",
+      addressLine1: c.addressLine1 || "",
+      city: c.city || "",
+      provinceCode: c.provinceCode || "SK",
+      postalCode: c.postalCode || "",
+      businessNumber: c.businessNumber || "",
+      sinLast3: c.sinLast3 || "",
+      gstHstRegistered: Boolean(c.gstHstRegistered),
+      gstHstNumber: c.gstHstNumber || "",
+      rateUnit: c.rateUnit || "FIXED_FEE",
+      defaultRate: c.defaultRate != null ? String(c.defaultRate) : "",
+      paymentTerms: c.paymentTerms || "NET_30",
+    });
+    setStep(0);
+    setWizardOpen(true);
+  }
+
   function closeWizard() {
     setWizardOpen(false);
+    setEditingId(null);
     setStep(0);
     setForm(EMPTY_FORM);
   }
@@ -108,37 +233,61 @@ export function ContractorsClient({ locale }: { locale: string }) {
     return true;
   }
 
+  function payloadFromForm() {
+    return {
+      legalName: form.legalName.trim(),
+      operatingName: form.operatingName.trim() || null,
+      email: form.email.trim() || null,
+      phone: form.phone.trim() || null,
+      addressLine1: form.addressLine1.trim() || null,
+      city: form.city.trim() || null,
+      provinceCode: form.provinceCode || null,
+      postalCode: form.postalCode.trim() || null,
+      businessNumber: form.businessNumber.trim() || null,
+      sinLast3: form.sinLast3.trim() || null,
+      gstHstRegistered: form.gstHstRegistered,
+      gstHstNumber: form.gstHstRegistered ? form.gstHstNumber.trim() || null : null,
+      rateUnit: form.rateUnit || null,
+      defaultRate: form.defaultRate ? Number(form.defaultRate) : null,
+      paymentTerms: form.paymentTerms || null,
+    };
+  }
+
   async function saveContractor() {
     setSaving(true);
     setMessage(null);
-    const res = await apiFetch("/api/contractors", {
-      method: "POST",
-      body: JSON.stringify({
-        legalName: form.legalName.trim(),
-        operatingName: form.operatingName.trim() || null,
-        email: form.email.trim() || null,
-        phone: form.phone.trim() || null,
-        addressLine1: form.addressLine1.trim() || null,
-        city: form.city.trim() || null,
-        provinceCode: form.provinceCode || null,
-        postalCode: form.postalCode.trim() || null,
-        businessNumber: form.businessNumber.trim() || null,
-        sinLast3: form.sinLast3.trim() || null,
-        gstHstRegistered: form.gstHstRegistered,
-        gstHstNumber: form.gstHstRegistered ? form.gstHstNumber.trim() || null : null,
-        rateUnit: form.rateUnit || null,
-        defaultRate: form.defaultRate ? Number(form.defaultRate) : null,
-        paymentTerms: form.paymentTerms || null,
-      }),
-    });
+    const res = editingId
+      ? await apiFetch(`/api/contractors/${editingId}`, {
+          method: "PATCH",
+          body: JSON.stringify(payloadFromForm()),
+        })
+      : await apiFetch("/api/contractors", {
+          method: "POST",
+          body: JSON.stringify(payloadFromForm()),
+        });
     const data = await res.json().catch(() => ({}));
     setSaving(false);
     if (!res.ok) {
-      setMessage(data.error || t("createFailed"));
+      setMessage(data.error || (editingId ? t("updateFailed") : t("createFailed")));
       return;
     }
-    setMessage(t("created"));
+    setMessage(editingId ? t("updated") : t("created"));
     closeWizard();
+    load();
+  }
+
+  async function statusAction(id: string, action: "activate" | "deactivate") {
+    setMessage(null);
+    const res = await apiFetch(`/api/contractors/${id}/status`, {
+      method: "POST",
+      body: JSON.stringify({ action }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setMessage(data.error || t("statusFailed"));
+      return;
+    }
+    setMessage(action === "activate" ? t("activated") : t("deactivated"));
     load();
   }
 
@@ -171,7 +320,7 @@ export function ContractorsClient({ locale }: { locale: string }) {
         <section className="card stack contractor-wizard">
           <div className="page-header" style={{ marginBottom: 0 }}>
             <div>
-              <h2>{t("addTitle")}</h2>
+              <h2>{editingId ? t("editTitle") : t("addTitle")}</h2>
               <p className="muted">
                 {t("stepOf", { current: step + 1, total: WIZARD_STEPS.length })}:{" "}
                 {t(`steps.${stepKey}`)}
@@ -415,7 +564,7 @@ export function ContractorsClient({ locale }: { locale: string }) {
                 disabled={saving || !canContinue()}
                 onClick={() => void saveContractor()}
               >
-                {t("saveContractor")}
+                {editingId ? t("saveChanges") : t("saveContractor")}
               </button>
             )}
           </div>
@@ -455,9 +604,11 @@ export function ContractorsClient({ locale }: { locale: string }) {
                       />
                     </td>
                     <td>
-                      <Link href={`/contractors/${c.id}/pay`} className="button-secondary button-compact">
-                        {t("recordPayment")}
-                      </Link>
+                      <ContractorRowActions
+                        contractor={c}
+                        onEdit={(row) => void openEditWizard(row)}
+                        onStatus={(id, action) => void statusAction(id, action)}
+                      />
                     </td>
                   </tr>
                 ))}

@@ -67,6 +67,7 @@ type EmployeeDetail = {
   provinceCode: string | null;
   postalCode: string | null;
   status: string;
+  isDraft?: boolean;
   positionTitle: string | null;
   employmentType: string;
   payGroupId?: string | null;
@@ -88,6 +89,7 @@ type EmployeeDetail = {
   emergencyContactRelation: string | null;
   vacationPercent: number | null;
   vacationPayMethod: string | null;
+  vacationAccruedBalanceHours?: number | null;
   sinMasked?: string | null;
   banking: {
     institutionNumber: string | null;
@@ -342,7 +344,9 @@ export function EmployeeDetailClient({
             <p className="muted">
               #{employee.employeeNumber} ·{" "}
               <span className="badge neutral">
-                {tOptions(`employeeStatus.${employee.status}` as "employeeStatus.ACTIVE")}
+                {tOptions(
+                  `employeeStatus.${employee.isDraft ? "DRAFT" : employee.status}` as "employeeStatus.ACTIVE",
+                )}
               </span>
             </p>
           </div>
@@ -1009,7 +1013,8 @@ export function EmployeeDetailClient({
             e.preventDefault();
             save({
               vacationPercent: employee.vacationPercent,
-              vacationPayMethod: employee.vacationPayMethod,
+              // EACH_PAY = paid each period; RETAINED = Accrue (same field pay stubs read).
+              vacationPayMethod: employee.vacationPayMethod || "EACH_PAY",
             });
           }}
         >
@@ -1033,11 +1038,26 @@ export function EmployeeDetailClient({
             </label>
             <label>
               {t("vacationPayMethod")}
-              <input
-                value={employee.vacationPayMethod || ""}
-                onChange={(e) => updateField("vacationPayMethod", e.target.value || null)}
-              />
+              <select
+                value={employee.vacationPayMethod || "EACH_PAY"}
+                onChange={(e) => updateField("vacationPayMethod", e.target.value || "EACH_PAY")}
+              >
+                <option value="EACH_PAY">{t("vacationEachPay")}</option>
+                <option value="RETAINED">{t("vacationRetained")}</option>
+              </select>
             </label>
+            {(employee.vacationPayMethod || "EACH_PAY") === "RETAINED" ? (
+              <label>
+                {t("vacationAccruedBalance")}
+                <input
+                  type="number"
+                  readOnly
+                  value={employee.vacationAccruedBalanceHours ?? 0}
+                  aria-readonly="true"
+                />
+                <span className="field-hint">{t("vacationAccruedBalanceHint")}</span>
+              </label>
+            ) : null}
           </div>
           <button type="submit" className="button-primary" disabled={saving}>
             {t("save")}

@@ -2446,6 +2446,21 @@ a.dashboard-widget:hover {
   gap: 0.55rem;
 }
 
+.payroll-exclusion-list {
+  list-style: disc;
+  margin: 0;
+  padding-left: 1.25rem;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.payroll-exclusion-list .button-link {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
 .payroll-employee-row {
   display: grid;
   grid-template-columns: auto 1fr auto;

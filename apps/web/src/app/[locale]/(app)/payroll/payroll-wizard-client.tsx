@@ -94,6 +94,16 @@ type WizardPayload = {
     estimateOnly?: boolean;
   };
   employees: EmployeeRow[];
+  eligibility?: {
+    includedCount: number;
+    activeCount: number;
+    excluded: Array<{
+      id: string;
+      name: string;
+      reason: "draft" | "missing_pay_group" | "other_pay_group" | "payroll_inactive" | "not_active";
+      payGroupName?: string | null;
+    }>;
+  };
   items: PayItem[];
   totals: {
     gross: number;
@@ -160,13 +170,8 @@ const ADDABLE_COLUMNS: ColumnDef[] = [
     isHours: true,
   },
   { id: "bonusAmount", group: "income", labelKey: "extraBonus", hintKey: "hintBonus", field: "bonusAmount" },
-  {
-    id: "commissionAmount",
-    group: "income",
-    labelKey: "extraCommission",
-    hintKey: "hintCommission",
-    field: "commissionAmount",
-  },
+  // Commission is not an addable extra column — COMMISSION employees enter sales
+  // in the Quantity field. Stray commissionAmount values must not surface a column.
   {
     id: "otherIncome",
     group: "income",
@@ -1196,6 +1201,36 @@ export function PayrollWizardClient({ locale }: { locale: string }) {
           <div className="stack">
             <h2>{t("employeesTitle")}</h2>
             <p className="muted">{t("employeesHelp")}</p>
+            {payload.eligibility && payload.eligibility.activeCount > 0 ? (
+              <div className="banner-warn stack" role="status">
+                <p>
+                  {t("eligibilitySummary", {
+                    included: payload.eligibility.includedCount,
+                    active: payload.eligibility.activeCount,
+                    excluded: payload.eligibility.excluded.length,
+                  })}
+                </p>
+                {payload.eligibility.excluded.length > 0 ? (
+                  <ul className="payroll-exclusion-list">
+                    {payload.eligibility.excluded.map((row) => (
+                      <li key={row.id}>
+                        <strong>{row.name}</strong>
+                        {" — "}
+                        {row.reason === "other_pay_group"
+                          ? t("exclusionReason.other_pay_group", {
+                              group: row.payGroupName || "—",
+                            })
+                          : t(`exclusionReason.${row.reason}`)}
+                        {" · "}
+                        <Link href={`/employees/${row.id}`} className="button-link">
+                          {t("fixExcluded")}
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </div>
+            ) : null}
             <div className="inline-actions">
               <Checkbox
                 label={t("selectAll")}

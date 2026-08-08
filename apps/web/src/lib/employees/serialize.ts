@@ -16,9 +16,20 @@ type EmployeeWithRelations = Employee & {
   taxProfile?: EmployeeTaxProfile | null;
   documents?: EmployeeDocument[];
   notes?: EmployeeNote[];
+  vacationBalances?: Array<{
+    calendarYear: number;
+    accruedHours: unknown;
+    usedHours: unknown;
+  }>;
 };
 
-export function serializeEmployeeList(employee: Employee) {
+export function serializeEmployeeList(
+  employee: Employee & {
+    payGroup?: { id: string; name: string } | null;
+  },
+) {
+  // Drafts are drafts — never surface a contradictory ACTIVE badge beside isDraft.
+  const displayStatus = employee.isDraft ? "DRAFT" : employee.status;
   return {
     id: employee.id,
     employeeNumber: employee.employeeNumber,
@@ -26,7 +37,7 @@ export function serializeEmployeeList(employee: Employee) {
     lastName: employee.lastName,
     preferredName: employee.preferredName,
     name: `${employee.firstName} ${employee.lastName}`,
-    status: employee.status,
+    status: displayStatus,
     isDraft: employee.isDraft,
     positionTitle: employee.positionTitle,
     department: employee.department,
@@ -39,6 +50,8 @@ export function serializeEmployeeList(employee: Employee) {
     lastPayrollDate: employee.lastPayrollDate?.toISOString() ?? null,
     hireDate: employee.hireDate?.toISOString() ?? null,
     payrollActive: employee.payrollActive,
+    payGroupId: employee.payGroupId ?? null,
+    payGroupName: employee.payGroup?.name ?? null,
   };
 }
 
@@ -112,6 +125,19 @@ export function serializeEmployeeDetail(employee: EmployeeWithRelations) {
     vacationAccrualBasis: employee.vacationAccrualBasis,
     vacationAnniversaryDate: employee.vacationAnniversaryDate?.toISOString() ?? null,
     vacationCarryForward: employee.vacationCarryForward,
+    // Same field pay stubs will read for accrued vs paid-each-period presentation.
+    vacationAccruedBalanceHours: (() => {
+      const year = new Date().getFullYear();
+      const row =
+        employee.vacationBalances?.find((b) => b.calendarYear === year) ??
+        employee.vacationBalances?.[0];
+      if (row) {
+        return Math.max(0, Number(row.accruedHours || 0) - Number(row.usedHours || 0));
+      }
+      return employee.vacationOpeningBalance != null
+        ? Number(employee.vacationOpeningBalance)
+        : 0;
+    })(),
     earningComponents: (employee.earningComponents ?? []).map((c) => ({
       id: c.id,
       payType: c.payType,
