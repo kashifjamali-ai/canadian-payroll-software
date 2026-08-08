@@ -3,6 +3,7 @@
 import { useTranslations } from "next-intl";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { Link } from "@/i18n/navigation";
+import { StatusBadge, toneForEmployeeStatus } from "@/components/shell/status-badge";
 import { apiFetch } from "@/lib/auth/fetch";
 import { auditActionLabel } from "@/lib/audit-labels";
 import {
@@ -343,9 +344,10 @@ export function EmployeeDetailClient({
               <h1>
                 {employee.firstName} {employee.lastName}
               </h1>
-              <span className="badge neutral">
-                {tOptions(`employeeStatus.${employee.status}` as "employeeStatus.ACTIVE")}
-              </span>
+              <StatusBadge
+                label={tOptions(`employeeStatus.${employee.status}` as "employeeStatus.ACTIVE")}
+                tone={toneForEmployeeStatus(employee.status)}
+              />
               <span className="muted employee-meta">#{employee.employeeNumber}</span>
             </div>
             {employee.positionTitle ? (
