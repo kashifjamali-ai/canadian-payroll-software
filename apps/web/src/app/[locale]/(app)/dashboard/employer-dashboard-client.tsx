@@ -12,7 +12,12 @@ type DashboardData = {
   upcomingPayroll: { label: string; payDate: string; status: string | null } | null;
   payrollsThisYear: number;
   totalPayrollThisMonth: number;
+  /** @deprecated due-date ISO — dashboard displays craRemittanceAmount. */
   craRemittanceDue: string | null;
+  /** Remittance estimate (CAD) when PD7A has data; null → show "—". */
+  craRemittanceAmount: number | null;
+  /** Pay run that backs the remittance estimate (for PD7A period filter). */
+  craRemittancePayRunId: string | null;
   autoRunEnabled?: boolean;
   autoRunDaysBefore?: number;
   outstandingTasks: { id: string; label: string; href: string }[];
@@ -130,7 +135,18 @@ export function EmployerDashboardClient({ locale }: { locale: string }) {
         </div>
         <div className="dashboard-stat">
           <span className="muted">{t("craRemittanceDue")}</span>
-          <strong>{loading ? "…" : formatDate(data?.craRemittanceDue ?? null, locale)}</strong>
+          {loading ? (
+            <strong>…</strong>
+          ) : data?.craRemittanceAmount != null && data.craRemittancePayRunId ? (
+            <Link
+              href={`/reports/pd7a?payRunId=${encodeURIComponent(data.craRemittancePayRunId)}`}
+              className="dashboard-stat-link"
+            >
+              {formatMoney(data.craRemittanceAmount, locale)}
+            </Link>
+          ) : (
+            <strong>—</strong>
+          )}
         </div>
       </section>
 

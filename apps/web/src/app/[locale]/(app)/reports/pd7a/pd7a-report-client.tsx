@@ -2,6 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { Link } from "@/i18n/navigation";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/shell/page-header";
@@ -36,18 +37,21 @@ function formatDate(iso: string, locale: string) {
 export function Pd7aReportClient({ locale }: { locale: string }) {
   const t = useTranslations("reports");
   const tOptions = useTranslations("options");
+  const searchParams = useSearchParams();
+  const payRunId = searchParams.get("payRunId");
   const [remittance, setRemittance] = useState<RemittanceSummary | null>(null);
   const [empty, setEmpty] = useState(false);
 
   useEffect(() => {
-    fetch("/api/reports/remittance-summary")
+    const qs = payRunId ? `?payRunId=${encodeURIComponent(payRunId)}` : "";
+    fetch(`/api/reports/remittance-summary${qs}`)
       .then((r) => r.json())
       .then((data) => {
         if (data.summary) setRemittance(data.summary);
         else setEmpty(true);
       })
       .catch(() => setEmpty(true));
-  }, []);
+  }, [payRunId]);
 
   return (
     <div className="stack">
