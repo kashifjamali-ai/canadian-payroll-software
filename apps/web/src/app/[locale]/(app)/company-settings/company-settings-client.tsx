@@ -429,7 +429,7 @@ export function CompanySettingsClient({
                   onChange={(e) => updateField("operatingName", e.target.value)}
                 />
               </label>
-              <label>
+              <label className="form-grid-full">
                 {tWizard("addressLine1")}
                 <input
                   value={company.addressLine1 || ""}
@@ -437,7 +437,7 @@ export function CompanySettingsClient({
                 />
               </label>
               {showUnitSuite ? (
-                <label>
+                <label className="form-grid-full company-unit-field">
                   {t("unitSuite")}
                   <input
                     value={company.addressLine2 || ""}
@@ -456,7 +456,7 @@ export function CompanySettingsClient({
                   </button>
                 </div>
               )}
-              <div className="form-grid-full company-address-row">
+              <div className="form-grid-full company-address-row" data-address-row="city-province-postal">
                 <label>
                   {tWizard("city")}
                   <input
